@@ -1,0 +1,78 @@
+import type { Scene, Control } from '../core/schema.ts'
+function slider(
+  key: string,
+  label: string,
+  unit: string,
+  min: number,
+  max: number,
+  step: number,
+  value: number,
+): Control {
+  return { key, label, unit, min, max, step, value }
+}
+export const examples: Record<string, Scene> = {
+  cone: {
+    version: 1,
+    kind: 'cone',
+    title: 'Cutting a double cone',
+    seen: 'A tilted plane cuts through a cone with a 45° half-angle.',
+    discover: 'Tilt the plane until the closed loop opens. What changes at 45°?',
+    why: 'At 45° the plane runs parallel to a generator of the cone. Tilt farther and it reaches both halves.',
+    assumptions: ['The cone extends past the drawn edges. Heights are in diagram units.'],
+    check: 'At 67° both branches appear.',
+    camera: { azimuth: -29, elevation: 21, zoom: 1 },
+    colors: ['#62cfff', '#ffa853', '#ffeb75', '#a9ffd9'],
+    labels: ['Double cone', 'Plane', 'Section'],
+    controls: [
+      slider('tilt', 'Plane tilt', '°', 0, 80, 0.5, 32),
+      slider('height', 'Cut height', '', 0.25, 1.15, 0.01, 0.64),
+    ],
+    data: [],
+    layers: ['grid'],
+    marks: [],
+  },
+  orbit: {
+    version: 1,
+    kind: 'orbit',
+    title: 'Launching a satellite',
+    seen: 'A satellite starts above Earth with a sideways velocity.',
+    discover: 'Raise launch speed. Can you find the escape threshold?',
+    why: 'A faster launch gives a wider orbit. At escape speed the path no longer closes.',
+    assumptions: ['Newtonian point gravity, spherical Earth and no drag. The satellite is enlarged.'],
+    check: 'Circular speed is √(GM/r).',
+    camera: { azimuth: -16, elevation: 55, zoom: 1 },
+    colors: ['#56b6ff', '#ffc363', '#7ce8ff', '#ff8674'],
+    labels: ['Earth', 'Satellite'],
+    controls: [
+      slider('speed', 'Launch speed', 'km/s', 3, 14, 0.01, 7.2),
+      slider('mass', 'Earth mass', '×', 0.3, 3, 0.01, 1),
+    ],
+    data: [10000, 398600.44, 6371],
+    layers: ['velocity', 'force', 'ghost'],
+    marks: [],
+  },
+  network: {
+    version: 1,
+    kind: 'network',
+    title: 'Following a signal',
+    seen: 'Two inputs pass through two hidden neurons and one output.',
+    discover: 'Turn up the first weight. How does the prediction change?',
+    why: 'Each neuron adds its weighted inputs and bias, then applies a sigmoid.',
+    assumptions: [
+      'A single training example with squared error. Only the first weight and bias are trained.',
+    ],
+    check: 'Training decreases loss.',
+    camera: { azimuth: 0, elevation: 0, zoom: 1 },
+    colors: ['#74dfff', '#bba3ff', '#ffd18b', '#f98980'],
+    labels: ['Inputs', 'Hidden', 'Output'],
+    controls: [
+      slider('input', 'First input', '', -2, 2, 0.01, 0.8),
+      slider('weight', 'First weight', '', -5, 5, 0.01, 1.2),
+      slider('bias', 'First bias', '', -4, 4, 0.01, -0.3),
+      slider('target', 'Target', '', 0, 1, 0.01, 1),
+    ],
+    data: [0.4, -0.6, 0.8, 0.4, -0.8, 2, -1, -0.6],
+    layers: ['training'],
+    marks: [],
+  },
+}

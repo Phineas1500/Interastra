@@ -1,0 +1,42 @@
+{
+  "name": "interastra",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "node src/companion/server.ts",
+    "dev": "npm run build && npm start",
+    "check": "tsc --noEmit",
+    "test": "node --test tests/*.test.ts",
+    "browser": "node scripts/build.mjs --mock && node scripts/browser.mjs --mock --lifecycle",
+    "preflight": "node scripts/preflight.ts",
+    "lab": "node scripts/lab.ts",
+    "samples": "node scripts/samples.ts",
+    "map": "node scripts/map.ts",
+    "setup": "sh scripts/setup.sh",
+    "qa": "node scripts/qa.mjs",
+    "probe": "node scripts/probe.ts",
+    "format": "prettier --write src scripts tests static/*.html",
+    "browser:live": "node scripts/browser.mjs",
+    "preview": "node scripts/preview.mjs",
+    "record:youtube": "node scripts/record-youtube.mjs",
+    "record": "node scripts/record.mjs"
+  },
+  "dependencies": {
+    "three": "0.187.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/chrome": "0.3.10",
+    "@types/three": "0.187.0",
+    "@types/node": "26.6.11",
+    "esbuild": "0.28.2",
+    "playwright": "1.66.0",
+    "typescript": "~5.9.3",
+    "prettier": "^3.6.0"
+  }
+}

@@ -1,0 +1,29 @@
+.interastra/
+.venv/
+node_modules/
+dist/
+build/
+.env*
+*.log
+.DS_Store
+__pycache__/
+
+# Local credentials, source mappings and packaged builds
+/.npmrc
+/config.json
+auth.json
+pair.json
+*.pem
+*.key
+*.crx
+*.zip
+
+# Browser tests may capture third-party lessons and private requests.
+/docs/screenshots/
+/docs/LOCAL*.md
+/docs/*.mp4
+!/docs/Interastra-demo.mp4
+/samples/*.mp4
+!/samples/cone.mp4
+!/samples/orbit.mp4
+!/samples/network.mp4

@@ -1,0 +1,14 @@
+{
+  "mediaMB": 320,
+  "cacheMB": 1200,
+  "hours": 168,
+  "budget": 48,
+  "modelSeconds": 135,
+  "chunkLimit": 2,
+  "whisper": "base.en",
+  "hosts": ["media.example.org"],
+  "sources": {
+    "EXAMPLE1234": { "path": "/absolute/path/to/your-excerpt.mp4", "offset": 80 },
+    "EXAMPLE5678": { "url": "https://media.example.org/original.mp4", "offset": 0 }
+  }
+}
