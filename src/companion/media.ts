@@ -138,6 +138,17 @@ const ytdlp = [
 // An adaptive video read can only recover as much detail as the original.
 // Keep the legacy Mac cache independent from the private API library.
 const detailed = hosted || process.env.INTERASTRA_STAGE === '1'
+// Prefer a stream with a known size. A high-resolution HLS manifest can
+// have no exact filesize and outrank an MP4 that actually fits the limit.
+export function boundedFormat(bytes: number) {
+  const maximum = Math.floor(bytes * 0.85)
+  const video = 'bv[height<=1080][vcodec^=avc1]'
+  return [
+    video + '[filesize<' + maximum + ']+ba[ext=m4a]',
+    video + '[filesize_approx<' + maximum + ']+ba[ext=m4a]',
+    'b[ext=mp4][height<=720]',
+  ].join('/')
+}
 async function download(id: string, req: Snapshot, signal: AbortSignal, stage: Stage): Promise<Media> {
   const url = 'https://www.youtube.com/watch?v=' + id
   const full = join(cache, 'yt-' + id + '.mp4')
@@ -169,9 +180,7 @@ async function download(id: string, req: Snapshot, signal: AbortSignal, stage: S
           ...(detailed ? ['--js-runtimes', 'node'] : []),
           '-f',
           detailed
-            ? 'bv[height<=1080][vcodec^=avc1][filesize<?' +
-              Math.floor(maxBytes * 0.85) +
-              ']+ba[ext=m4a]/b[ext=mp4][height<=720]'
+            ? boundedFormat(maxBytes)
             : 'b[ext=mp4][height<=720]/bv[height<=720][vcodec^=avc1]+ba[ext=m4a]/b[height<=720]',
           '--max-filesize',
           String(maxBytes),

@@ -1,4 +1,5 @@
-import { library } from './library.ts'
+import { library, visitorOrigin } from './library.ts'
+import { web } from './allowance.ts'
 import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
@@ -214,11 +215,35 @@ export async function processLesson(
     metrics.totalMs = Date.now() - started
     return { source: 'live', at: req.at, patch: value, metrics, mode: 'Astra · current experiment' }
   }
-  if (!req.fresh && req.scope === 'moment') {
+  const site = web && visitorOrigin()?.site
+  const local = site && req.id.startsWith('file-')
+  let media = local ? undefined : preparedMedia({ ...req, fresh: false })
+  if (site && !local) {
+    // A YouTube embed cannot read frames. Only resolve a server-validated
+    // ID and let the decoded file supply the authoritative duration.
+    if (!media?.file) {
+      available()
+      try {
+        media = await source.resolve(
+          { ...req, duration: 0, scope: 'prepare', fresh: false },
+          stage,
+          signal,
+        )
+      } catch {
+        signal.throwIfAborted()
+        throw new Problem(
+          'YouTube did not provide a usable copy to the server. No model request was made. Try the Chrome extension on YouTube or open an authorized video file.',
+        )
+      }
+    }
+    if (req.at >= media.duration)
+      throw new Problem('That time is past the end of this video. Choose an earlier moment.')
+    req = { ...req, duration: media.duration }
+  }
+  if (!local && !req.fresh && req.scope === 'moment') {
     const hit = sceneHit(req) ?? (await nearbyHit(req, signal))
     if (hit?.scene) return hit
   }
-  let media = preparedMedia({ ...req, fresh: false })
   const wide = req.scope === 'whole' || req.scope === 'index'
   const checkSource = (m: Media) => {
     if (
@@ -249,7 +274,7 @@ export async function processLesson(
   }
   const interactive = req.scope === 'moment' || req.scope === 'whole'
   let player: Playback | undefined
-  if (!media || (media.playback && !interactive)) {
+  if (!local && (!media || (media.playback && !interactive))) {
     if (req.scope !== 'prepare') available()
     stage('Preparing the authorized lesson')
     if (isOpening(req) && req.duration && !freshFile(join(cache, 'yt-' + req.id + '.mp4'))) {
@@ -324,14 +349,14 @@ export async function processLesson(
   available()
   stage('Giving Astra access to the video')
   const before = Date.now()
-  if (!player && isOpening(req)) {
+  if (!player && (isOpening(req) || web)) {
     stage('Reading the prepared lesson')
     player = await filePlayback(m, signal, stage)
   }
   const file = player ?? (await reference(m, signal))
   metrics.uploadMs = player ? 0 : Date.now() - before
   const origin = m.acquired ? 'live' : 'prepared'
-  const text = instruction(req, m)
+  const text = instruction(req, web && player ? { ...m, playback: true } : m)
   stage(
     wide
       ? 'Finding experiments across the lesson'

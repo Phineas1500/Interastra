@@ -1,13 +1,11 @@
 import { createServer, type IncomingHttpHeaders } from 'node:http'
-import { readdirSync, rmdirSync, rmSync, statSync } from 'node:fs'
 import { matches, sha, site, Throttle } from './demo.ts'
-import { demo, forVisitor, exampleLink, pruneExamples } from './library.ts'
-import { join } from 'node:path'
+import { demo, forVisitor, exampleLink } from './library.ts'
 import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
 import { request, savedRequest } from '../core/schema.ts'
-import { Problem, cache, hosted, settings, scratch } from '../companion/process.ts'
-import { freshFile } from '../companion/media.ts'
+import { Problem, hosted } from '../companion/process.ts'
+import { pruneMedia } from './prune.ts'
 import { Scheduler } from '../companion/jobs.ts'
 import { savedScenes } from '../companion/saved.ts'
 import { processLesson } from './lesson.ts'
@@ -141,30 +139,7 @@ export function service(id: string, hash: string, queue = new Scheduler(processL
   function prune() {
     queue.sweep()
     if (queue.active || queue.comparing) return
-    pruneExamples()
-    let size = 0
-    const profiles: string[] = []
-    const files = readdirSync(cache, { withFileTypes: true }).flatMap((entry) => {
-      const dir = join(cache, entry.name)
-      if (entry.isFile()) return [dir]
-      if (!demo || !entry.isDirectory() || !/^profile-[a-f0-9]{64}$/.test(entry.name)) return []
-      profiles.push(dir)
-      return readdirSync(dir).map((n) => join(dir, n))
-    })
-    for (const item of files
-      .map((file) => ({ file, st: statSync(file) }))
-      .sort((a, b) => b.st.mtimeMs - a.st.mtimeMs)) {
-      if (!item.st.isFile()) continue
-      if (!freshFile(item.file) || size + item.st.size > (settings.cacheMB ?? 1600) * 1048576)
-        rmSync(item.file, { force: true })
-      else size += item.st.size
-    }
-    for (const path of profiles) if (!readdirSync(path).length) rmdirSync(path)
-    for (const n of readdirSync(scratch)) {
-      if (!/^run-[\w-]{6}$/.test(n)) continue
-      const p = join(scratch, n)
-      if (Date.now() - statSync(p).mtimeMs > 3600000) rmSync(p, { recursive: true, force: true })
-    }
+    pruneMedia()
   }
   const timer = setInterval(prune, 30000).unref()
   server.on('close', () => clearInterval(timer))

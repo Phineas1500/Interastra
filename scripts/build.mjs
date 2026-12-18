@@ -3,11 +3,18 @@ import { copyFileSync, writeFileSync, mkdirSync, chmodSync, existsSync } from 'n
 import { identity } from '../src/companion/identity.ts'
 import { root, read } from '../src/companion/process.ts'
 import { join } from 'node:path'
-const demo = process.argv.includes('--demo')
+const web = process.argv.includes('--web')
+if (web && process.argv.some((a) => ['--demo', '--hosted', '--competition'].includes(a)))
+  throw Error('Choose one release.')
+const demo = web || process.argv.includes('--demo')
 const hosted = demo || process.argv.includes('--hosted')
 const envDir = join(root, demo ? 'demo' : 'oracle')
-const url = hosted ? read(join(envDir, 'host.json'))?.url : null
-if (demo && (typeof url !== 'string' || !/^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev$/.test(url)))
+const url = web ? 'https://interastra.dev/api' : hosted ? read(join(envDir, 'host.json'))?.url : null
+if (
+  !web &&
+  demo &&
+  (typeof url !== 'string' || !/^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev$/.test(url))
+)
   throw Error('Set the tester origin with npm run build:demo -- https://<worker>.<account>.workers.dev.')
 if (
   !demo &&
@@ -15,20 +22,25 @@ if (
   (typeof url !== 'string' || !/^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.ts\.net:10443$/.test(url))
 )
   throw Error('Run npm run deploy:oracle to configure the private server first.')
-const { key, token } = identity(hosted ? envDir : root)
+// Unpaired public build. The manifest key is a public, stable Chrome ID.
+const { key, token } = web
+  ? { key: read('static/web/identity.json').key, token: '' }
+  : identity(hosted ? envDir : root)
 const mock = process.argv.includes('--mock')
 const competition = hosted || process.argv.includes('--competition')
 const test = process.argv.includes('--fixture') || mock
 if (hosted && test) throw Error('Cannot combine hosted and test extensions.')
-const dir = demo
-  ? 'dist/demo'
-  : hosted
-    ? 'dist/oracle'
-    : mock
-      ? 'dist/mock'
-      : test
-        ? 'dist/testing'
-        : 'dist/extension'
+const dir = web
+  ? 'dist/web-extension'
+  : demo
+    ? 'dist/demo'
+    : hosted
+      ? 'dist/oracle'
+      : mock
+        ? 'dist/mock'
+        : test
+          ? 'dist/testing'
+          : 'dist/extension'
 // The worker is private to this install. Never publish a paired build.
 mkdirSync(dir, { recursive: true, mode: 0o700 })
 chmodSync(dir, 0o700)
@@ -97,8 +109,14 @@ for (const name of ['funnel-display', 'hanken-grotesk']) {
   const manifest = {
     icons,
     manifest_version: 3,
-    name: demo ? 'Interastra · Demo' : hosted ? 'Interastra · Astra API' : 'Interastra',
-    version: demo ? '0.6.4' : hosted ? '0.5.4' : '0.5.0',
+    name: web
+      ? 'Interastra for YouTube'
+      : demo
+        ? 'Interastra · Demo'
+        : hosted
+          ? 'Interastra · Astra API'
+          : 'Interastra',
+    version: web ? '0.7.0' : demo ? '0.6.4' : hosted ? '0.5.4' : '0.5.0',
     key,
     description: 'Turn a moment in a lesson into a hands-on experiment.',
     permissions: ['storage'],

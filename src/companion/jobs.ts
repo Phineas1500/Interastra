@@ -24,7 +24,7 @@ export class Scheduler {
   constructor(execute = pipeline) {
     this.execute = execute
   }
-  start(req: RequestData) {
+  start(req: RequestData): Status {
     const hit = this.execute === pipeline ? sceneHit(req) : undefined
     if (hit) return { job: randomUUID(), state: 'done', stage: 'Ready', result: hit }
     const owner = visitor()
