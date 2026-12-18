@@ -1,0 +1,406 @@
+// Real deployed endpoints only. Without --generate, --file, --edit or --blocked
+// this exercises examples, browser persistence and a revocable share. --paused
+// additionally checks that the server is paused before trying to generate.
+import { chromium } from 'playwright'
+import assert from 'node:assert/strict'
+import { mkdirSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { createHash } from 'node:crypto'
+const args = process.argv.slice(2)
+const use = (opt) => args.includes('--' + opt)
+const site = 'https://interastra.dev'
+const outputs = resolve('docs/screenshots/web')
+mkdirSync(outputs, { recursive: true })
+const log = (what, details) => console.log(what, JSON.stringify(details))
+const browser = await chromium.launch({
+  channel: 'chromium',
+  headless: true,
+  args: [
+    '--disable-extensions',
+    '--no-proxy-server',
+    '--host-resolver-rules=MAP *.ts.net ~NOTFOUND',
+    '--mute-audio',
+  ],
+})
+const errors = []
+const pageFor = async () => {
+  const p = await browser.newPage({ viewport: { width: 1365, height: 854 }, reducedMotion: 'reduce' })
+  p.setDefaultTimeout(10500)
+  p.on('pageerror', (e) => errors.push(e.message.slice(0, 140)))
+  p.on('console', (m) => {
+    if (
+      m.type() === 'error' &&
+      m.text().includes('Content Security Policy') &&
+      m.location().url.startsWith(site)
+    )
+      errors.push(m.text().slice(0, 90))
+  })
+  return p
+}
+const page = await pageFor()
+const $ = (s) => page.locator(s)
+const press = async (s) => $(s).click()
+const btn = (name) => page.getByRole('button', { name, exact: true }).click()
+const text = async (s) => (await $(s).innerText()).trim()
+const shot = async (name, p = page) =>
+  p.screenshot({ path: outputs + '/web-' + name + '.png', fullPage: true })
+const paint = async (p = page) =>
+  p.evaluate(() => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => res()))))
+const digest = async (canvas) =>
+  createHash('sha256')
+    .update(await canvas.screenshot())
+    .digest('hex')
+const controls = async (p = page) =>
+  p.locator('#fullStage input[type=range]').evaluateAll((ns) => ns.map((n) => [n.id, n.value]))
+const scene = '#fullStage canvas.model'
+const submit = async (url) => {
+  await $('#link').fill(url)
+  await press('#startForm .make')
+}
+const close = () => press('#close')
+const root = 'https://www.youtube.com/watch?v=wjZofJX0v4M'
+let starts = 0,
+  reads = 0
+page.on('request', (r) => {
+  if (r.url() === site + '/api/start') starts++
+  if (r.url() === site + '/api/read') reads++
+})
+async function change(prefix) {
+  const el = $(prefix + ' input[type=range]:visible').first()
+  const canvas = $(prefix + ' canvas.model')
+  await paint()
+  const previous = await digest(canvas)
+  const initial = await el.inputValue()
+  const key = await el.evaluate((i) =>
+    Math.abs(i.value - i.min) > Math.abs(i.value - i.max) ? 'Home' : 'End',
+  )
+  await el.press(key)
+  await paint()
+  assert.notEqual(await el.inputValue(), initial)
+  assert.notEqual(
+    await digest(canvas),
+    previous,
+    'moving ' + (await el.getAttribute('id')) + ' should change the canvas',
+  )
+  return [await el.getAttribute('id'), initial, await el.inputValue()]
+}
+async function saveAndCompare() {
+  const title = await text('#sceneTitle')
+  const state = await controls()
+  if ((await text('#save')) === 'Save') await press('#save')
+  await press('#saved')
+  await press('.saveRow:first-child .openItem')
+  assert.equal(await text('#sceneTitle'), title)
+  assert.deepEqual(await controls(), state)
+  log('saved', title)
+}
+async function checkShare() {
+  const title = await text('#sceneTitle')
+  const state = await controls()
+  const n = starts
+  await press('#share')
+  assert.equal(await $('.copyRow').count(), 0)
+  await btn('Create link')
+  await page.waitForSelector('.copyRow input, #modal .error')
+  if (await $('#modal .error').count()) throw Error(await text('#modal .error'))
+  const link = await $('.copyRow input').inputValue()
+  assert.ok(/^https:\/\/interastra\.dev\/#s=[\w-]{24}$/.test(link))
+  await close()
+  const p = await pageFor()
+  try {
+    await p.goto(link)
+    await p.waitForSelector(scene + ',#modal[open]')
+    assert.equal(await p.locator('#sceneTitle').innerText(), title)
+    assert.deepEqual(await controls(p), state)
+    assert.match(await p.locator('#originLine').innerText(), /Shared experiment/)
+    await shot('shared', p)
+    await p.reload()
+    await p.locator(scene).waitFor()
+    assert.deepEqual(await controls(p), state)
+  } finally {
+    await press('#saved')
+    await btn('Manage shared links')
+    const row = $('.linkItem').first()
+    assert.ok((await row.locator('input').inputValue()) === link)
+    await row.getByRole('button', { name: 'Revoke link' }).click()
+    await btn('Confirm removal')
+    await page.getByText('Link revoked.', { exact: true }).waitFor()
+    await close()
+  }
+  await p.reload()
+  await p.locator('#modal[open]').waitFor()
+  assert.match(await p.locator('#dialogName').innerText(), /Couldn’t open/)
+  await p.close()
+  assert.equal(starts, n)
+  log('sharing', { crossBrowser: true, reload: true, revoke: true })
+}
+async function checkPlayer(play = false) {
+  if (await $('#source').isHidden()) await press('#compare')
+  const frame = $('#playerMount iframe')
+  assert.ok((await frame.getAttribute('src')).startsWith('https://player.interastra.dev/?v='))
+  const embedded = frame.contentFrame().locator('iframe')
+  assert.ok((await embedded.getAttribute('src')).startsWith('https://www.youtube-nocookie.com/embed/'))
+  await page.waitForFunction(
+    () =>
+      !document.getElementById('useTime').disabled ||
+      document.getElementById('embedNote').textContent.includes('unavailable'),
+    null,
+    { timeout: 16000 },
+  )
+  const ready = await $('#useTime').isEnabled()
+  let advances = false
+  if (ready && play) {
+    const start = (await $('#when').inputValue()).split(':').reduce((s, n) => s * 60 + Number(n), 0)
+    const yt = embedded.contentFrame()
+    const playButton = yt.locator('.ytp-large-play-button:visible,.ytp-play-button:visible').first()
+    if (await playButton.isVisible()) await playButton.click()
+    else await embedded.click()
+    advances = await page
+      .waitForFunction(
+        (t) => {
+          const at = document
+            .getElementById('useTime')
+            .textContent.slice(4)
+            .split(':')
+            .reduce((s, n) => s * 60 + Number(n), 0)
+          return at >= t + 1 && at < t + 28
+        },
+        start,
+        { timeout: 22000 },
+      )
+      .then(
+        () => true,
+        () => false,
+      )
+    await press('#useTime')
+  }
+  await shot('compare')
+  log('player', { ready, advances, at: await $('#when').inputValue(), note: await text('#embedNote') })
+  assert.ok(ready || /unavailable/.test(await text('#embedNote')))
+  if (use('play')) assert.ok(advances, 'The embed must report real playback progress')
+  await press('#compare')
+}
+async function smoke() {
+  for (let i = 0; i < 4; i++) {
+    await $('#subjects button').nth(i).click()
+    assert.match(await text('#credit'), /Pre-generated with Astra/)
+    const changed = await change('#homeStage')
+    await press('#expand')
+    await $(scene).waitFor()
+    const state = await controls()
+    assert.ok(state.some(([k, v]) => k === changed[0] && v === changed[2]))
+    log('example', { name: await text('#sceneTitle'), changed })
+    await shot('example-' + i)
+    if (i === 0) {
+      await saveAndCompare()
+      if (!use('offline')) await checkShare()
+      if (!use('offline')) await checkPlayer(use('play'))
+    }
+    await press('.backHome')
+  }
+  await page.reload()
+  await press('#saved')
+  await press('.saveRow:first-child .openItem')
+  assert.match(await text('#originLine'), /Saved/)
+  await press('.backHome')
+  await submit('https://example.org/embed/somevideo')
+  assert.match(await text('#validation'), /YouTube/)
+  assert.equal(starts, 0)
+  await press('.chrome')
+  assert.equal(await $('#modal a[download]').getAttribute('href'), '/Interastra-for-Chrome.zip')
+  await close()
+  log('smoke', { starts, reads })
+}
+async function paused() {
+  assert.ok(first.paused)
+  await $('#availability').waitFor()
+  await submit(root)
+  await $('#pending.failed').waitFor({ timeout: 30000 })
+  log('paused', [await text('#jobTitle'), await text('#jobStatus')])
+  assert.match(await text('#jobStatus'), /paused|allowance|limit/i)
+  await shot('paused')
+  await press('#jobActions .quiet')
+  await $('#homeStage .model').waitFor()
+}
+async function runJob(name, trigger) {
+  assert.ok(!first.paused, 'Live generation is disabled')
+  const n = starts
+  const before = reads
+  let report
+  const watch = async (r) => {
+    if (![site + '/api/start', site + '/api/poll'].includes(r.url())) return
+    const j = await r.json().catch(() => null)
+    if (j && j.state && j.state !== 'working')
+      report = {
+        state: j.state,
+        samples: j.samples,
+        calls: j.calls,
+        totalMs: j.totalMs,
+        at: j.entry?.base.at,
+        kind: j.entry?.base.scene?.kind,
+        audio: j.entry?.base.audio,
+        cached: j.fromCache,
+      }
+  }
+  page.on('response', watch)
+  await page.evaluate(() => {
+    window.t0 = performance.now()
+    for (const q of ['#startForm', '#editForm', '#moment', '#file']) {
+      const target = document.querySelector(q)
+      target.addEventListener(
+        q === '#moment' ? 'click' : q === '#file' ? 'change' : 'submit',
+        () => {
+          window.t0 = performance.now()
+        },
+        { once: true, capture: true },
+      )
+    }
+  })
+  await trigger()
+  if (name === 'edit') {
+    await page.waitForFunction(
+      () => !document.getElementById('edit').disabled && !document.getElementById('answer').hidden,
+      null,
+      { timeout: 125000 },
+    )
+  } else {
+    await page
+      .locator('#pending.failed:visible,#fullStage canvas.model:visible')
+      .first()
+      .waitFor({ timeout: 280000 })
+  }
+  await paint()
+  const elapsed = await page.evaluate(() => Math.round(performance.now() - window.t0))
+  page.off('response', watch)
+  assert.equal(starts, n + 1)
+  log(name, { elapsed, reads: reads - before, ...report })
+  await shot(name)
+  if (name === 'blocked') {
+    assert.equal(await text('#jobTitle'), 'This lesson needs another source')
+    assert.match(await text('#jobStatus'), /No model request was made/)
+    await btn('Get the Chrome extension')
+    assert.ok(await $('#modal a[download]').isVisible())
+    await close()
+    return
+  }
+  if (name === 'edit') {
+    log('answer', await text('#answer'))
+    assert.equal(await $('#edit').inputValue(), '')
+    return
+  }
+  if (await $('#pending.failed').isVisible()) throw Error(await text('#jobStatus'))
+  log('render', {
+    title: await text('#sceneTitle'),
+    origin: await text('#originLine'),
+    controls: await controls(),
+  })
+  assert.ok(report?.state === 'done')
+  assert.equal(report.cached, false, 'Expected a fresh, individually measured generation')
+  assert.ok(report.calls > 0)
+  assert.ok(report.samples > 0)
+  await press('#details')
+  log('evidence', (await text('#dialogBody')).slice(0, 330))
+  await close()
+  assert.equal(await text('#save'), 'Saved')
+}
+async function live() {
+  if (use('blocked')) {
+    await runJob('blocked', () => submit('https://youtu.be/d8IDtE-Ea0o?t=202'))
+    await press('.backHome')
+  }
+  if (use('file')) {
+    await press('.fileAction')
+    const choice = page.waitForEvent('filechooser')
+    await btn('Choose video and start')
+    const picker = await choice
+    await runJob('local-file', () => picker.setFiles(resolve('samples/orbit.mp4')))
+    assert.ok(await $('#share').isHidden())
+    assert.ok(reads > 0)
+    await press('#compare')
+    await $('#playerMount video[controls]').waitFor()
+    await shot('file-compare')
+    await press('#compare')
+    log('localControl', await change('#fullStage'))
+    await saveAndCompare()
+    await press('.backHome')
+  }
+  if (use('generate')) {
+    const stamp = args.find((a) => /^--at=\d+$/.test(a))?.slice(5) || '0'
+    const url = root + '&t=' + stamp + 's'
+    await runJob('generate-' + stamp, () => submit(url))
+    assert.match(await text('#originLine'), /Frames \+ audio/)
+    log('liveControl', await change('#fullStage'))
+    if (use('share')) await checkShare()
+    if (use('compare')) await checkPlayer(use('play'))
+    const state = await controls()
+    const n = starts
+    await press('.backHome')
+    await submit(url)
+    await $('#modal[open]').waitFor()
+    assert.match(await text('#dialogName'), /explored this part/)
+    await press('#dialogBody .openItem:first-of-type')
+    assert.deepEqual(await controls(), state)
+    assert.equal(starts, n)
+    log('duplicate prompt', true)
+  }
+  if (use('moment')) {
+    if (!use('generate')) {
+      await $('#subjects button').nth(1).click()
+      await press('#expand')
+    }
+    await press('#compare')
+    await $('#when').fill('08:42')
+    await runJob('moment', () => press('#moment'))
+    assert.equal(await $('#when').inputValue(), '08:42')
+    await press('#compare')
+    log('momentControl', await change('#fullStage'))
+  }
+  if (use('edit')) {
+    if (!use('generate') && !use('moment')) {
+      await $('#subjects button').first().click()
+      await press('#expand')
+    }
+    const control = $('#fullStage input[type=range]:visible').first()
+    const [label, value] = await control.evaluate((e) => [
+      e.labels[0].textContent,
+      Math.abs(e.value - e.min) > Math.abs(e.value - e.max) ? e.min : e.max,
+    ])
+    await $('#edit').fill('Set ' + label + ' to ' + value + ' and explain the effect briefly.')
+    await runJob('edit', () => press('#send'))
+    assert.equal(Number(await control.inputValue()), Number(value))
+    await saveAndCompare()
+  }
+}
+let first
+try {
+  const r = page.waitForResponse((r) => r.url() === site + '/api/connection')
+  await page.goto(site, { waitUntil: 'domcontentloaded' })
+  first = await (await r).json()
+  await $('#homeStage .model').waitFor()
+  log('site', { chrome: browser.version(), ...first })
+  if (
+    use('paused') ||
+    !args.some((a) => ['--generate', '--blocked', '--file', '--edit', '--moment'].includes(a))
+  )
+    await smoke()
+  if (use('paused')) await paused()
+  await live()
+  assert.deepEqual(errors, [])
+} catch (e) {
+  log('failure', {
+    title: await $('#jobTitle')
+      .textContent()
+      .catch(() => ''),
+    message: await $('#jobStatus')
+      .textContent()
+      .catch(() => ''),
+    answer: await $('#answer')
+      .textContent()
+      .catch(() => ''),
+    errors,
+  })
+  await shot('error').catch(() => {})
+  throw e
+} finally {
+  await browser.close()
+}

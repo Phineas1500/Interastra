@@ -1,0 +1,174 @@
+@font-face {
+  font-family: Hanken;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('@fontsource-variable/hanken-grotesk/files/hanken-grotesk-latin-wght-normal.woff2')
+    format('woff2');
+}
+@font-face {
+  font-family: Funnel;
+  font-weight: 300 800;
+  font-display: swap;
+  src: url('@fontsource-variable/funnel-display/files/funnel-display-latin-wght-normal.woff2')
+    format('woff2');
+}
+:root {
+  color-scheme: light dark;
+  --porcelain: light-dark(#f4f5f7, #111419);
+  --paper: light-dark(#fff, #20242b);
+  --stage: #13171e;
+  --ink: light-dark(#171c27, #f2f5fc);
+  --label: light-dark(#394659, #dbe2ef);
+  --secondary: light-dark(#5a6574, #b4bfce);
+  --line: light-dark(#dce0e6, #3b414c);
+  --edge: light-dark(#c8cfda, #515a6a);
+  --hover: light-dark(#edf0f5, #323944);
+  --brand: light-dark(#3158d6, #4063d3);
+  --active: light-dark(#1e41b7, #3355c1);
+  --accent: light-dark(#3158d6, #8aaaff);
+  --deep: light-dark(#1e41b7, #b1c6ff);
+  --wash: light-dark(#eef2ff, #2c3b5d);
+  --focus: var(--accent);
+  --display: Funnel, Hanken, Arial, sans-serif;
+  color: var(--ink);
+  background: var(--porcelain);
+  font:
+    15px/1.42 Hanken,
+    -apple-system,
+    BlinkMacSystemFont,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+body,
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+:where(button, select, input, textarea) {
+  font: inherit;
+  font-variant-numeric: inherit;
+  color: inherit;
+  border: 0;
+  margin: 0;
+}
+:where(button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  cursor: pointer;
+  border-radius: 7px;
+  padding: 8px 13px;
+  background: transparent;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 610;
+  transition: box-shadow 0.12s;
+}
+:where(button:hover:not(:disabled)) {
+  background: var(--hover);
+}
+:where(button:active:not(:disabled)) {
+  background: var(--line);
+}
+:where(button:disabled) {
+  opacity: 0.44;
+  cursor: default;
+}
+:where(button, input, textarea, canvas, select):focus-visible {
+  outline: 2px solid var(--focus, var(--brand));
+  outline-offset: 2px;
+}
+:where(button.primary) {
+  color: #fff;
+  background: var(--brand);
+}
+:where(button.primary:hover:not(:disabled)) {
+  background: var(--active);
+}
+:where(.tool) {
+  padding: 7px;
+  color: var(--secondary);
+  border-radius: 7px;
+  flex-shrink: 0;
+}
+:where(svg) {
+  height: 18px;
+  width: 18px;
+  stroke: currentColor;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.75;
+  flex-shrink: 0;
+}
+:where(input:not([type='range'], [type='checkbox']), textarea) {
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  padding: 9px 11px;
+  background: var(--paper);
+  min-width: 0;
+}
+:where(input, textarea)::placeholder {
+  color: var(--secondary);
+}
+:where(input[type='checkbox']) {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--brand);
+}
+:where(small) {
+  font-size: 12px;
+  color: var(--secondary);
+}
+:where(input[type='range']) {
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+  width: 100%;
+  height: 20px;
+  background: transparent;
+  outline-offset: 1px;
+  border-radius: 4px;
+}
+:where(input[type='range'])::-webkit-slider-runnable-track {
+  height: var(--thickness, 3px);
+  border-radius: 3px;
+  background: linear-gradient(
+    to right,
+    var(--bar, var(--accent)) var(--value),
+    var(--track, light-dark(#d5dbe5, #555e70)) var(--value)
+  );
+}
+:where(input[type='range'])::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--knob, 15px);
+  height: var(--knob, 15px);
+  background: white;
+  margin-top: calc((var(--thickness, 3px) - var(--knob, 15px)) / 2);
+  border-radius: 50%;
+  border: 2px solid var(--knob-edge, var(--accent));
+  box-shadow: 0 1px 3px #13192d27;
+}
+:where(input[type='range']):active::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px #5788f633;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

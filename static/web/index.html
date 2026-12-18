@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#f8f8f5" />
+    <title>Interastra — Turn YouTube lessons into interactive experiments</title>
+    <meta
+      name="description"
+      content="Paste a YouTube lesson or open a video file. Experiment with the math, physics and ideas on screen using GPT-6.3 Astra. Try four interactive examples instantly."
+    />
+    <link rel="canonical" href="https://interastra.dev/" />
+    <meta property="og:title" content="Interastra — Turn lessons into experiments" />
+    <meta
+      property="og:description"
+      content="Explore a satellite orbit, softmax, Fourier series and waves. Bring a video and make your own experiment."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://interastra.dev/" />
+    <link rel="icon" href="/logo.svg" />
+    <link rel="stylesheet" href="/studio.css" />
+    <script src="/studio.js" defer></script>
+  </head>
+  <body data-view="home">
+    <header class="mast shell">
+      <a class="wordmark" href="/" aria-label="Interastra home"
+        ><img src="/logo.svg" width="36" height="36" alt="" />Interastra</a
+      >
+      <nav aria-label="Your experiments">
+        <button id="saved" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 4a1 1 0 011-1h10a1 1 0 011 1v17l-6-4-6 4Z" /></svg
+          >Saved<span id="savedCount" hidden></span>
+        </button>
+        <button class="chrome" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="9.5" />
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 8h8.5M8.5 14 4 6.5M15.5 14 11 21.5" /></svg
+          ><span>Get extension</span>
+        </button>
+      </nav>
+    </header>
+    <main class="shell">
+      <section id="pitch" aria-labelledby="headline">
+        <div class="intro-copy">
+          <h1 id="headline">Turn YouTube <br />lessons into <br /><em>experiments.</em></h1>
+          <p>Paste a video. Astra finds a moment worth exploring and builds a model you can change.</p>
+        </div>
+        <form id="startForm" novalidate>
+          <label class="linkField" for="link">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="m10 14 4-4m-7.7 1-2 2a5 5 0 0 0 7 7l3.5-3.5a5 5 0 0 0 0-7M17.7 13l2-2a5 5 0 0 0-7-7L9.2 7.5a5 5 0 0 0 0 7"
+              />
+            </svg>
+            <input
+              id="link"
+              type="url"
+              aria-label="YouTube link"
+              placeholder="Paste a YouTube link"
+              maxlength="2048"
+              autocapitalize="off"
+              spellcheck="false"
+              autocomplete="off"
+              enterkeyhint="go"
+            />
+          </label>
+          <div id="validation" role="alert" hidden></div>
+          <button class="make" type="submit">
+            Make interactive<svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 12h17m-7-7 7 7-7 7" />
+            </svg>
+          </button>
+        </form>
+        <button class="upload fileAction" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 7V5a1 1 0 011-1h5l2.5 3H20a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1Z" /></svg
+          >Open a video file
+        </button>
+        <p id="availability" role="status" hidden></p>
+      </section>
+      <section id="preview" aria-label="Interactive examples">
+        <div id="subjects" role="group" aria-label="Try a pre-generated experiment"></div>
+        <div id="homeStage"></div>
+        <div class="previewFoot">
+          <span id="credit"></span><button id="expand" type="button">Open experiment</button>
+        </div>
+      </section>
+
+      <section id="work" aria-label="Experiment workspace" hidden>
+        <div class="workHead">
+          <button class="backHome" type="button">New video</button>
+          <div class="workTitle">
+            <h2 id="sceneTitle" tabindex="-1"></h2>
+            <p id="originLine"></p>
+          </div>
+          <div class="workActions">
+            <button id="compare" type="button" aria-pressed="false">Compare</button>
+            <button id="save" type="button">Save</button>
+            <button id="share" type="button">Share</button>
+          </div>
+        </div>
+        <div class="desk">
+          <section id="source" aria-label="Video lesson" hidden>
+            <div id="playerMount"></div>
+            <div class="atBar">
+              <label for="when">Moment</label>
+              <input
+                id="when"
+                inputmode="text"
+                aria-label="Lesson timestamp"
+                autocomplete="off"
+                maxlength="18"
+              />
+              <button id="useTime" type="button">Use video time</button>
+              <button id="moment" type="button">Explore moment</button>
+            </div>
+            <p id="embedNote" role="status"></p>
+          </section>
+          <div id="fullStage"></div>
+          <section id="pending" hidden aria-live="polite">
+            <div class="pulse" aria-hidden="true"></div>
+            <h2 id="jobTitle" tabindex="-1"></h2>
+            <p id="jobStatus"></p>
+            <div id="jobActions"></div>
+          </section>
+        </div>
+        <section id="changes" aria-label="Change experiment">
+          <form id="editForm">
+            <label for="edit" id="pen"></label>
+            <input
+              id="edit"
+              placeholder="What would you like to change?"
+              maxlength="400"
+              aria-label="What would you like to change?"
+              required
+              autocomplete="off"
+            />
+            <button id="send" aria-label="Send change" title="Send change"></button>
+          </form>
+          <button id="details" type="button">How it works</button>
+          <p id="answer" role="status" hidden></p>
+        </section>
+      </section>
+    </main>
+    <footer class="shell legal">
+      <div class="built">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11v2m4-6v10m5-14v18m5-13v8m4-5v2" /></svg
+        >Powered by GPT-6.3 Astra
+      </div>
+      <div class="bottomLinks">
+        <button id="help" type="button">How it works</button
+        ><button id="privacy" type="button">Privacy</button
+        ><a href="https://github.com/Phineas1500/Interastra" target="_blank" rel="noreferrer"
+          >GitHub <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 18 12-12M7 6h11v11" /></svg
+        ></a>
+      </div>
+    </footer>
+    <dialog id="modal" aria-labelledby="dialogName">
+      <div class="modalTop">
+        <h2 id="dialogName"></h2>
+        <button id="close" aria-label="Close" type="button"></button>
+      </div>
+      <div id="dialogBody"></div>
+    </dialog>
+    <p id="notice" role="status" hidden></p>
+    <input type="file" id="file" accept="video/mp4,video/webm,video/quicktime" hidden />
+    <noscript>Enable JavaScript to run the interactive models in your browser.</noscript>
+  </body>
+</html>

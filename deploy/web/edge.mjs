@@ -40,7 +40,9 @@ async function asset(env, request, path, embedded) {
   headers.set('Strict-Transport-Security', 'max-age=2592000')
   headers.set(
     'Cache-Control',
-    /-[A-Z0-9]{8}\./.test(path) ? 'public, max-age=31536000, immutable' : 'no-cache',
+    /-[A-Z0-9]{8}\./.test(path)
+      ? 'public, max-age=31536000, immutable'
+      : 'public, no-cache, no-transform',
   )
   if (embedded) {
     headers.delete('X-Frame-Options')
