@@ -18,10 +18,11 @@ const app = 'https://interastra.dev'
 const params = new URLSearchParams(location.search)
 const id = params.get('v') ?? ''
 const at = Number(params.get('t') ?? 0)
+const restart = at === 0 && params.get('play') === '1'
 if (parent !== window && /^[\w-]{11}$/.test(id) && Number.isFinite(at) && at >= 0 && at < 86400) {
   const frame = document.createElement('iframe')
   frame.title = 'YouTube lesson'
-  frame.allow = 'encrypted-media; picture-in-picture; fullscreen'
+  frame.allow = (restart ? 'autoplay; ' : '') + 'encrypted-media; picture-in-picture; fullscreen'
   frame.allowFullscreen = true
   frame.referrerPolicy = 'strict-origin-when-cross-origin'
   frame.src =
@@ -33,6 +34,7 @@ if (parent !== window && /^[\w-]{11}$/.test(id) && Number.isFinite(at) && at >= 
       playsinline: '1',
       origin: location.origin,
       start: String(Math.floor(at)),
+      ...(restart ? { autoplay: '1' } : {}),
       rel: '0',
     })
   document.body.append(frame)

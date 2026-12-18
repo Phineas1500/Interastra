@@ -73,8 +73,7 @@ function status() {
           ? left + ' Astra requests left today.'
           : ''
       notify('availability', text)
-      if (text) button('saved').title = text
-      button('send').title = left + ' of ' + q.limit + ' Astra requests left today'
+      button('send').title = text || left + ' of ' + q.limit + ' Astra requests left today'
     })
     .catch(() =>
       notify(
@@ -443,6 +442,47 @@ button('saved').onclick = () => {
 }
 button('privacy').onclick = privacy
 button('help').onclick = info
+button('pickLesson').onclick = () => {
+  const box = dialog('Try a lesson')
+  box.append(
+    el(
+      'p',
+      '',
+      'Choose a source video from the examples. Some other YouTube links may need the Chrome extension.',
+    ),
+  )
+  const list = el('div', 'saveList')
+  for (const lesson of examples) {
+    const item = btn(
+      '',
+      () => {
+        const url = new URL(watchLink(lesson.base))
+        url.searchParams.delete('t')
+        link.value = url.href
+        notify('validation', '')
+        close()
+        link.focus()
+        link.setSelectionRange?.(link.value.length, link.value.length)
+      },
+      'openItem',
+    )
+    item.append(
+      el('span', '', lesson.name),
+      el('small', '', lesson.publisher + ' · ' + fmt(lesson.base.duration)),
+    )
+    const row = el('div', 'saveRow')
+    row.append(item)
+    list.append(row)
+  }
+  box.append(
+    list,
+    el(
+      'p',
+      'fine',
+      'Pick a link, then click Make interactive to let Astra find a highlight. The pre-generated examples work instantly without a request.',
+    ),
+  )
+}
 document.querySelector<HTMLButtonElement>('.chrome')!.onclick = extension
 document.querySelector<HTMLButtonElement>('.fileAction')!.onclick = upload
 const ret = document.querySelector<HTMLButtonElement>('.backHome')!

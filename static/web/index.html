@@ -17,6 +17,14 @@
     />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://interastra.dev/" />
+    <meta property="og:image" content="https://interastra.dev/social.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Interastra with a working satellite orbit and a launch speed slider."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="/logo.svg" />
     <link rel="stylesheet" href="/studio.css" />
     <script src="/studio.js" defer></script>
@@ -73,11 +81,20 @@
             </svg>
           </button>
         </form>
-        <button class="upload fileAction" type="button">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M3 7V5a1 1 0 011-1h5l2.5 3H20a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1Z" /></svg
-          >Open a video file
-        </button>
+        <div class="sourceChoices">
+          <button id="pickLesson" class="upload" type="button" aria-haspopup="dialog">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="2" y="4" width="20" height="16" rx="3" />
+              <path d="m10 9 5 3-5 3z" />
+            </svg>
+            Try a lesson
+          </button>
+          <button class="upload fileAction" type="button" aria-haspopup="dialog">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 7V5a1 1 0 011-1h5l2.5 3H20a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1Z" /></svg
+            >Open a video file
+          </button>
+        </div>
         <p id="availability" role="status" hidden></p>
       </section>
       <section id="preview" aria-label="Interactive examples">

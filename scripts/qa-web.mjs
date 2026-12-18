@@ -143,7 +143,7 @@ async function checkPlayer(play = false) {
   await page.waitForFunction(
     () =>
       !document.getElementById('useTime').disabled ||
-      document.getElementById('embedNote').textContent.includes('unavailable'),
+      /unavailable|loading|couldn’t play/.test(document.getElementById('embedNote').textContent),
     null,
     { timeout: 16000 },
   )
@@ -172,13 +172,81 @@ async function checkPlayer(play = false) {
         () => true,
         () => false,
       )
-    await press('#useTime')
+    if (advances) await press('#useTime')
   }
   await shot('compare')
   log('player', { ready, advances, at: await $('#when').inputValue(), note: await text('#embedNote') })
-  assert.ok(ready || /unavailable/.test(await text('#embedNote')))
+  assert.ok(ready || /unavailable|loading|couldn’t play/.test(await text('#embedNote')))
   if (use('play')) assert.ok(advances, 'The embed must report real playback progress')
   await press('#compare')
+}
+async function recovery() {
+  await press('#compare')
+  await $('#useTime:not([disabled])').waitFor()
+  const selected = await $('#when').inputValue()
+  const start = selected.split(':').reduce((s, n) => s * 60 + Number(n), 0)
+  const iframe = $('#playerMount iframe')
+  const box = await iframe.boundingBox()
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+  await page.waitForFunction(
+    (t) => {
+      const use = document.getElementById('useTime')
+      const current = use.textContent
+        .slice(4)
+        .split(':')
+        .reduce((s, n) => s * 60 + Number(n), 0)
+      return document.querySelector('#embedNote button') || current >= t + 1
+    },
+    start,
+    { timeout: 29000 },
+  )
+  const offered = await $('#embedNote button').isVisible()
+  if (offered) {
+    await shot('recovery')
+    await btn('Play from beginning')
+    await page.waitForFunction(
+      () => {
+        const t = document.getElementById('useTime').textContent
+        return /^Use 00:0[1-9]/.test(t)
+      },
+      null,
+      { timeout: 18000 },
+    )
+    await shot('restarted')
+  }
+  assert.equal(await $('#when').inputValue(), selected)
+  log('recovery', { offered, selected, player: await text('#useTime') })
+  await press('#compare')
+}
+async function throttle() {
+  // Run in a dedicated test session. Every attempt asks for a position
+  // past the end of this prepared lesson, rejected before any model call.
+  assert.equal(starts, 0)
+  const url = root + '&t=9999s'
+  for (let i = 0; i < 7; i++) {
+    const start = page.waitForResponse((r) => r.url() === site + '/api/start')
+    await submit(url)
+    const reply = await start
+    await $('#pending.failed').waitFor()
+    const msg = await text('#jobStatus')
+    if (i < 6) {
+      assert.match(msg, /past the end/)
+    } else {
+      assert.equal(reply.status(), 429)
+      assert.match(msg, /wait a minute/)
+      await shot('throttle')
+    }
+    await press('.backHome')
+  }
+  await $('#homeStage .model').waitFor()
+  await press('#saved')
+  await press('.saveRow:first-child .openItem')
+  await $(scene).waitFor()
+  const status = page.waitForResponse((r) => r.url() === site + '/api/connection')
+  await page.reload()
+  assert.equal((await (await status).json()).calls, first.calls)
+  assert.equal(reads, 0)
+  log('throttle', { starts, saved: true, reads })
 }
 async function smoke() {
   for (let i = 0; i < 4; i++) {
@@ -194,8 +262,9 @@ async function smoke() {
     if (i === 0) {
       await saveAndCompare()
       if (!use('offline')) await checkShare()
-      if (!use('offline')) await checkPlayer(use('play'))
+      if (use('recover')) await recovery()
     }
+    if (i === 2 && !use('offline')) await checkPlayer(use('play'))
     await press('.backHome')
   }
   await page.reload()
@@ -205,11 +274,18 @@ async function smoke() {
   await press('.backHome')
   await submit('https://example.org/embed/somevideo')
   assert.match(await text('#validation'), /YouTube/)
+  await press('#pickLesson')
+  assert.equal(await $('#dialogBody .openItem').count(), 4)
+  await shot('choose')
+  await $('#dialogBody .openItem').nth(1).click()
+  assert.equal(await $('#link').inputValue(), root)
+  assert.equal(await $('#validation').isVisible(), false)
   assert.equal(starts, 0)
   await press('.chrome')
   assert.equal(await $('#modal a[download]').getAttribute('href'), '/Interastra-for-Chrome.zip')
   await close()
   log('smoke', { starts, reads })
+  if (use('throttle')) await throttle()
 }
 async function paused() {
   assert.ok(first.paused)

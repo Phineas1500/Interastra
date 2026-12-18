@@ -1,4 +1,4 @@
-import { el } from '../client/ui.ts'
+import { el, btn } from '../client/ui.ts'
 import { fmt } from '../core/format.ts'
 import { isLocal, watchLink, type Position } from './model.ts'
 const origin = 'https://player.interastra.dev'
@@ -76,14 +76,57 @@ export function attachSource(pos: Position, local?: LocalSource) {
   }
   use.disabled = true
   use.textContent = 'Use video time'
+  use.removeAttribute('aria-label')
   use.onclick = () => {
     pause()
     when.value = fmt(video?.currentTime ?? current)
     when.focus()
   }
-  const online = el('a', '', 'Watch on YouTube')
-  const blocked = () =>
-    note.replaceChildren('Playback unavailable here. You can still enter a time. ', online)
+  const online = el('a', '', at ? 'Watch at ' + fmt(at) + ' on YouTube' : 'Watch on YouTube')
+  let restarted = false
+  let timer = 0,
+    buffer = 0
+  const restart = btn(
+    'Play from beginning',
+    () => {
+      restarted = true
+      current = 0
+      loadPlayer()
+      player?.focus()
+    },
+    'textAction',
+  )
+  const normal = () => note.replaceChildren(online)
+  const blocked = (waiting = false) => {
+    clearTimeout(buffer)
+    use.disabled = true
+    use.textContent = 'Use video time'
+    use.removeAttribute('aria-label')
+    const retry = at > 0 && !restarted
+    const text = waiting
+      ? 'YouTube is still loading this moment.'
+      : retry
+        ? 'YouTube couldn’t play this moment.'
+        : 'Playback unavailable here. You can still enter a time.'
+    note.replaceChildren(el('span', '', text))
+    if (retry) note.append(restart)
+    note.append(online)
+  }
+  function loadPlayer() {
+    clearTimeout(timer)
+    clearTimeout(buffer)
+    buffer = 0
+    use.disabled = true
+    normal()
+    player = el('iframe')
+    player.title = 'Original lesson'
+    player.src = origin + '/?v=' + id + (restarted ? '&t=0&play=1' : '&t=' + at)
+    player.allowFullscreen = true
+    player.allow = (restarted ? 'autoplay; ' : '') + 'encrypted-media; fullscreen; picture-in-picture'
+    player.referrerPolicy = 'strict-origin-when-cross-origin'
+    mount.replaceChildren(player)
+    timer = window.setTimeout(() => blocked(true), 11000)
+  }
   const message = (e: MessageEvent) => {
     if (
       e.origin !== origin ||
@@ -93,16 +136,28 @@ export function attachSource(pos: Position, local?: LocalSource) {
     )
       return
     if (e.data.error) {
+      clearTimeout(timer)
       blocked()
       return
     }
     if (Number.isFinite(e.data.time) && e.data.time >= 0 && e.data.time < 86400) {
-      // YouTube reports zero before a cued start time is actually played.
-      current = e.data.time || (e.data.state === -1 || e.data.state === 5 ? at : 0)
+      clearTimeout(timer)
+      if (e.data.state === 3 && !buffer) {
+        buffer = window.setTimeout(() => blocked(true), 6500)
+      } else if ([0, 1, 2, 5].includes(e.data.state)) {
+        clearTimeout(buffer)
+        buffer = 0
+      }
+      // A cued or buffering player can transiently report zero as it starts.
+      if (e.data.time || ![-1, 3, 5].includes(e.data.state)) current = e.data.time
+      if (use.disabled) normal()
       update()
     }
   }
   if (video) {
+    // The sampling view temporarily disables seeking. Restore the controls
+    // when the same element is reattached to a comparison.
+    video.controls = true
     mount.append(video)
     video.currentTime = at
     video.addEventListener('timeupdate', update)
@@ -115,19 +170,9 @@ export function attachSource(pos: Position, local?: LocalSource) {
     online.href = watchLink(pos)
     online.target = '_blank'
     online.rel = 'noreferrer'
-    note.append(online)
-    player = el('iframe')
-    player.title = 'Original lesson'
-    player.src = origin + '/?v=' + id + '&t=' + at
-    player.allowFullscreen = true
-    player.allow = 'encrypted-media; fullscreen; picture-in-picture'
-    player.referrerPolicy = 'strict-origin-when-cross-origin'
     addEventListener('message', message)
-    mount.append(player)
+    loadPlayer()
   }
-  const timer = setTimeout(() => {
-    if (player && use.disabled) blocked()
-  }, 11000)
   return {
     id,
     pause,
@@ -139,6 +184,7 @@ export function attachSource(pos: Position, local?: LocalSource) {
     },
     destroy() {
       clearTimeout(timer)
+      clearTimeout(buffer)
       pause()
       removeEventListener('message', message)
       video?.removeEventListener('timeupdate', update)
