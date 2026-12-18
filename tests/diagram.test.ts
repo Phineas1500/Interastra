@@ -1,10 +1,73 @@
-import test from 'node:test'
+import test, { type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { diagramView, draw } from '../src/client/draw.ts'
 import { examples } from '../src/client/examples.ts'
+import { catalog } from '../src/web/examples.ts'
+import { validateScene } from '../src/core/validate.ts'
 import type { Scene } from '../src/core/schema.ts'
 
 const project = ([x, y]: number[]): [number, number] => [x, -y]
+function setPixelRatio(t: TestContext) {
+  const dpi = Object.getOwnPropertyDescriptor(globalThis, 'devicePixelRatio')
+  Object.defineProperty(globalThis, 'devicePixelRatio', { value: 1, configurable: true })
+  t.after(() => {
+    if (dpi) Object.defineProperty(globalThis, 'devicePixelRatio', dpi)
+    else Reflect.deleteProperty(globalThis, 'devicePixelRatio')
+  })
+}
+
+test('the wave cursor and plotted sum agree at the current time for both bases', (t) => {
+  setPixelRatio(t)
+  const source = catalog.find((entry) => entry.base.scene.kind === 'waves')!
+  const scene = validateScene(structuredClone(source.base.scene))
+  scene.controls.find((c) => c.key === 'mix')!.value = 100
+  const read = (basis: string, elapsed: number) => {
+    let path: number[] = [],
+      sum: number[] = [],
+      value = ''
+    const ctx = {
+      setTransform() {},
+      clearRect() {},
+      fillRect() {},
+      save() {},
+      restore() {},
+      setLineDash() {},
+      beginPath() {
+        path = []
+      },
+      lineTo(_x: number, y: number) {
+        path.push(y)
+      },
+      stroke() {
+        if (path.length > 10) sum = path
+      },
+      fill() {},
+      strokeText() {},
+      arc(x: number, y: number) {
+        assert.equal(x, 300)
+        assert.equal(y, sum[(sum.length - 1) / 2])
+      },
+      fillText(s: string) {
+        if (s.startsWith('Sum = ')) value = s
+      },
+    }
+    const canvas = {
+      clientWidth: 600,
+      clientHeight: 320,
+      getContext: () => ctx,
+    } as unknown as HTMLCanvasElement
+    scene.labels = [basis]
+    draw(canvas, scene, scene.camera, elapsed)
+    return { sum, value }
+  }
+  const peak = read('cosine', 0)
+  assert.equal(peak.value, 'Sum = 2')
+  assert.equal(peak.sum[(peak.sum.length - 1) / 2], Math.min(...peak.sum))
+  assert.equal(read('cosine', 0.5).value, 'Sum = -2')
+  assert.equal(read('sine', 0).value, 'Sum = 0')
+  assert.equal(read('sine', 0.125).value, 'Sum = 1.414')
+})
+
 const line: Scene['marks'][number] = {
   type: 'path',
   color: '#56cfff',
@@ -60,12 +123,7 @@ test('an edge-on view stays finite when the projection collapses', () => {
 })
 
 test('a point and an arrow sharing a tip keep both captions clear of the tip', (t) => {
-  const dpi = Object.getOwnPropertyDescriptor(globalThis, 'devicePixelRatio')
-  Object.defineProperty(globalThis, 'devicePixelRatio', { value: 1, configurable: true })
-  t.after(() => {
-    if (dpi) Object.defineProperty(globalThis, 'devicePixelRatio', dpi)
-    else Reflect.deleteProperty(globalThis, 'devicePixelRatio')
-  })
+  setPixelRatio(t)
   const captions: number[] = []
   let point = NaN
   const ctx = {

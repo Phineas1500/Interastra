@@ -1090,23 +1090,26 @@ function extra(
     const bound = (key: string) => s.controls.find((c) => c.key === key)!.max
     const peak = bound('amplitude') * (1 + bound('mix') / 100)
     const factor = 0.38 / Math.max(1e-6, peak)
+    // Center the current instant. This shows both sides of a cosine peak
+    // and keeps the same time origin when switching between the two bases.
     if (shown('grid'))
-      for (let i = 0; i <= 10; i++) {
+      for (let i = -5; i <= 5; i++) {
+        const x = w * (0.5 + i * 0.086)
         line(
           c,
           [
-            [w * (0.07 + i * 0.086), h * 0.12],
-            [w * (0.07 + i * 0.086), h * 0.88],
+            [x, h * 0.12],
+            [x, h * 0.88],
           ],
-          '#6885a344',
+          i ? '#6885a344' : '#a5b7ce99',
         )
-        if (w > 400 || i % 2 === 0)
+        if (w > 400 || i % 5 === 0)
           text(
             c,
-            (i / 10).toFixed(1) + (i === 10 ? ' s' : ''),
-            w * (0.07 + i * 0.086),
+            i === 0 ? '0' : (i > 0 ? '+' : '−') + (Math.abs(i) / 10).toFixed(1) + (i === 5 ? ' s' : ''),
+            x,
             h * 0.93,
-            muted,
+            i ? muted : white,
             11,
           )
       }
@@ -1118,15 +1121,30 @@ function extra(
       ],
       '#839fba99',
     )
+    const phase = 2 * Math.PI * frequency
+    const sum = (t: number) => amplitude * (wave(t) + mix * 0.01 * wave(t * harmonic))
     for (let j = 0; j <= 2; j++) {
       if (j < 2 && !shown('components')) continue
       const pts: P[] = Array.from({ length: 1601 }, (_, i) => {
-        const t = 2 * Math.PI * frequency * (elapsed + i / 1600)
-        const val = (j !== 1 ? wave(t) : 0) + (j !== 0 ? mix * 0.01 * wave(t * harmonic) : 0)
-        return [w * (0.07 + (0.86 * i) / 1600), h * (0.5 - factor * amplitude * val)]
+        const offset = (i - 800) / 1600
+        const t = phase * (elapsed + offset)
+        const val = j === 2 ? sum(t) : amplitude * (j === 0 ? wave(t) : mix * 0.01 * wave(t * harmonic))
+        return [w * (0.5 + 0.86 * offset), h * (0.5 - factor * val)]
       })
       line(c, pts, s.colors[j] + (j < 2 ? '99' : 'ff'), j < 2 ? 1.3 : 2.6)
     }
+    const current = sum(phase * elapsed)
+    dot(c, [w / 2, h * (0.5 - factor * current)], 4.5, d, ink)
+    if (h >= 160)
+      text(
+        c,
+        'Sum = ' + pretty(Math.abs(current) < 0.0005 ? 0 : current, 3),
+        w / 2,
+        h * 0.05,
+        d,
+        13,
+        '600',
+      )
     return {
       name: pretty(frequency) + ' Hz',
       info: 'T = ' + pretty(1 / frequency, 3) + ' s',
