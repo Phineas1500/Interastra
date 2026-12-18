@@ -16,7 +16,7 @@ GPT-6.3 Astra describes a scene as structured data. The website and extension va
 2. Choose **Try a lesson**, paste a YouTube link you have permission to analyze, or open a video file. Click **Make interactive** for a link. At the beginning, Astra looks for a highlight. A timestamp such as `&t=444s` focuses on a particular part.
 3. Choose **Compare** to check the source or explore another moment. Describe a change to the controls, or open **Saved** to resume your work. **Share** creates an optional, revocable snapshot of a YouTube experiment.
 
-Some links play in an embed but cannot be retrieved by the server. In that case, use an authorized file or the [public Chrome extension](docs/WEB.md#optional-chrome-extension) on YouTube. The competition host covers a limited number of live requests. See [data handling](docs/PRIVACY.md) and [service limits](docs/WEB.md#availability).
+The website checks its media cache first. If the hosting server cannot retrieve an authorized public video, a [private download worker](docs/SOURCE.md) can try a second connection automatically. Visitors need no setup. Some links can still play in an embed while retrieval fails. In that case, use an authorized file or the [public Chrome extension](docs/WEB.md#optional-chrome-extension) on YouTube. The competition host covers a limited number of live requests. See [data handling](docs/PRIVACY.md) and [service limits](docs/WEB.md#availability).
 
 ## Judges and invited testers
 

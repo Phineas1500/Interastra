@@ -316,7 +316,11 @@ export function playback(
       const times = [...new Set([start, ...offsets.map((delta) => Math.min(at + delta, last))])].sort(
         (a, b) => a - b,
       )
-      stage('Reading the current example from the player')
+      stage(
+        sourceType === 'file'
+          ? 'Reading the current example from the prepared lesson'
+          : 'Reading the current example from the player',
+      )
       // Confirm the initial image before playing audio. Muted playback also
       // lets the buffer advance *before* the first forward seek. Starting
       // with the distant samples can stall a newly opened YouTube player.

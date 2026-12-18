@@ -56,10 +56,10 @@ if (
       alias &&
       /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(alias) &&
       alias !== oracle) ||
-    (command === '--health' && !alias)
+    (['--health', '--status'].includes(command) && !alias)
   )
 )
-  throw Error('Use --check, --health, or --install <source-SSH-alias>.')
+  throw Error('Use --check, --health, --status, or --install <source-SSH-alias>.')
 
 function ssh(host, cmd, input) {
   // Never interpolate process output or captured SSH arguments into errors.
@@ -108,7 +108,32 @@ function health() {
     probe,
   )
 }
-if (command === '--health') {
+if (command === '--status') {
+  // Count files and attempts on the web host. Keep addresses, network hashes,
+  // video IDs and the signing key there, even when troubleshooting an outage.
+  const summary = ssh(
+    oracle,
+    'sudo -n docker exec -i --user 11003:11003 interastra-web-api node --input-type=module -',
+    String.raw`
+      import { existsSync, readdirSync, statSync, readFileSync } from 'node:fs'
+      const folder = '/data/api-cache/acquired'
+      const files = existsSync(folder) ? readdirSync(folder, {withFileTypes:true})
+        .filter(e => e.isFile() && /^yt-[\w-]{11}\.mp4$/.test(e.name)) : []
+      const total = files.reduce((n, e) => n + statSync(folder + '/' + e.name).size, 0)
+      const log = '/data/source-attempts.json'
+      const events = existsSync(log) ? JSON.parse(readFileSync(log, 'utf8')) : []
+      const now = Date.now()
+      const attempts = (hours) => events.filter(e => e.time > now - hours * 3600000).length
+      const dir = process.env.INTERASTRA_SOURCE_DIR
+      const source = !dir ? 'unconfigured' : existsSync(dir + '/disabled') ? 'paused' : 'enabled'
+      console.log(JSON.stringify({source, files:files.length, bytes:total, attempts1h:attempts(1), attempts24h:attempts(24)}))
+    `,
+  )
+  const state = JSON.parse(summary)
+  console.log('Oracle media cache and fallback attempts', state)
+  if (state.source !== 'enabled') process.exit(0)
+}
+if (command === '--health' || command === '--status') {
   health()
   console.log('Signed source health check passed from Oracle.')
   process.exit(0)

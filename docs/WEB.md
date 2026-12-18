@@ -28,7 +28,9 @@ The embedded [YouTube player](https://developers.google.com/youtube/iframe_api_r
 
 For repeat openings, the public service can reuse decoded samples of the same full, server-held YouTube source for up to 15 minutes. The memory cache holds at most 32 MiB and 512 items. A different file fingerprint, timestamp, clip length, crop or size needs a new decode. Browser files and player captures never enter this cache. The model still receives the original evidence and can request more.
 
-YouTube required human verification for direct retrieval from the Oracle host during testing. Six authorized sources were prepared separately, including the four example lessons. Web tests using these files were fresh model generations. They do not establish that the server can retrieve an arbitrary new YouTube URL. A retrieval failure offers **Try a lesson** without installation, an authorized file and the Chrome extension before any model request. Submitting an empty link also opens the lesson picker. No login cookies are copied to the server.
+When Oracle encounters a human verification prompt or a temporary connection failure, it can automatically ask the operator’s [private worker](SOURCE.md) to retrieve the authorized lesson signed out. You may see **Preparing the full lesson on a second connection** and a transfer percentage. Leave the tab open. Oracle checks the file before saving it for up to seven days. A later visitor can reuse the same source at another timestamp. Each visitor has a separate experiment library.
+
+Some videos still require an account or cannot be retrieved within the service limits. If neither connection works, choose **Try a lesson**, open an authorized file or use the Chrome extension. A failed acquisition uses no model request. Submitting an empty link opens the lesson picker. No YouTube login cookies are copied to either server.
 
 For a file you control, select **Open a video file** in desktop Chrome or Edge. Review what will be sent, then select **Choose video and start**. Keep the tab open. The browser supplies samples and the original file stays local. You can compare the original while the file is open. File-based experiments are excluded from public links.
 
@@ -46,6 +48,22 @@ Live requests can run until **December 20, 2026 at 05:00 UTC**, or until the sha
 
 See [privacy and permissions](PRIVACY.md) and [operator safeguards](ALLOWANCE.md).
 
+## Automatic retrieval and cache reuse
+
+On December 18, 2026 UTC, the public website in Chrome for Testing 160 opened [MIT at 3:22](https://www.youtube.com/watch?v=d8IDtE-Ea0o&t=202s) with no extension. This source had previously failed on Oracle and was absent from both of its media directories. Chrome saw the second connection, transfer progress and a fresh Gauss’s law experiment. It showed a 960×540 reference frame. Changing the charge changed the diagram, and reopening the saved experiment restored the new setting.
+
+| Clean Chrome run | Time to retrieve the source | Click to interactive | Token cost |
+| --- | ---: | ---: | ---: |
+| Website, first visit with automatic fallback | 12.467 s | 27.504 s | $0.0959 |
+| Public Chrome extension after a browser restart | 1 ms | 14.420 s | $0.0401 |
+| Website after redeploying the Oracle service | 3 ms | 14.898 s | $0.0386 |
+
+All three runs used the same 15,782,583-byte Oracle file. Each built a new experiment with audio and one model request. Oracle recorded one fallback attempt. The worker’s temporary directory was empty afterward. Another website profile checked an out-of-range timestamp against the cached duration without a model request. The ZIP matched the public build, needed no player uploads for this lesson and returned to 3:22. A separate simulated retrieval failure in Chrome verified the recovery options.
+
+An isolated Oracle container with networking disabled and only that video mounted read-only recovered frames and audio at both 3:22 and 0:03. This checks media availability if the worker goes offline. A new Astra generation still requires a connection to OpenAI.
+
+In isolated Oracle containers with empty caches, the same automatic fallback retrieved [NASA at 3:15](https://www.youtube.com/watch?v=fxgmMg-YnKw&t=195s) in 15.969 seconds and [3Blue1Brown at 7:24](https://www.youtube.com/watch?v=wjZofJX0v4M&t=444s) in 45.421 seconds. Both passed frame and sound checks. Their repeated media lookups took under 2 ms. These two timings measure retrieval alone. The tests cover three authorized videos and do not predict availability or sustained throughput for other sources.
+
 ## Measured Chrome results
 
 December 18, 2026 UTC. Chrome for Testing 160 on macOS, a fresh website profile, extensions disabled, no proxy and private Tailscale domains blocked. Timings run from form submission to a painted, interactive model, including network and rendering. These are individual observations. They exclude acquiring the previously prepared sources. Each measured generation below used fresh model output and one GPT-6.3 Astra request. The edit needed one additional request.
@@ -58,7 +76,7 @@ December 18, 2026 UTC. Chrome for Testing 160 on macOS, a fresh website profile,
 | Request slope 2 and an explanation | Applied and restored the edited setting | 3.465 s | $0.0090 |
 | Local orbit file, retest | Orbit controls and playable source in Compare | 13.361 s | $0.0163 |
 | 0:00 with the reference-frame update | Softmax with a 960×540 source image in Compare | 13.897 s | $0.1430 |
-| Public extension on the unavailable MIT link at 3:22 | Gauss’s law, a responsive diagram and return to 3:22 | 21.958 s | $0.0963 |
+| Public extension on the MIT link at 3:22 before the second connection was available | Gauss’s law, a responsive diagram and return to 3:22 | 21.958 s | $0.0963 |
 
 Costs use API-reported input, cache, cache-write and output counts at the [published standard rates](https://developers.openai.com/api/docs/models/gpt-6.3-astra). They exclude the service’s internal reservation margin. The local retest had a prompt-cache hit. The first local experiment took 14.407 seconds and cost $0.1181. The retest also verified a fix for hidden local playback controls. Both generated a new experiment.
 
@@ -95,8 +113,8 @@ The median click-to-interactive time went from 13.414 to 10.099 seconds. Samplin
 - Verified the live pause before enabling model calls. A separate rate-limit check returned HTTP 429 on the seventh rapid attempt using out-of-range times. It consumed zero model calls. Saved experiments still opened. The automated service tests exercise daily and lifetime caps and expiry without draining the live allowance.
 - Tested the actual static assets with API requests blocked in Chrome. The four examples still opened at 320, 390, 768, 1024 and 1440 CSS pixels. These are simulated viewport widths. Physical phones and other browser engines were not tested.
 - The embedded Fourier lesson reported playback progress from 0:37. On two other lessons, deep seeks returned [YouTube player error 5](https://developers.google.com/youtube/iframe_api_reference#onError). Starting playback from zero worked. The recovery control kept 3:15 selected while the restarted player advanced past one second.
-- For the [unstaged MIT link](https://www.youtube.com/watch?v=d8IDtE-Ea0o&t=202s), the website offered alternatives in 1.881 seconds with no model call. The public ZIP downloaded through the website matched the local build byte-for-byte and connected in a fresh Chrome profile before and after a restart. The extension generated the experiment using samples from the authorized open tab.
-- On the updated website, the same link returned in 2.363 seconds with no change to the browser’s request count. Selecting the prepared Transformers lesson directly from that screen filled the form without starting another job. Clicking **Make interactive** generated a fresh softmax experiment in 5.816 seconds with decoded samples available. Compare, saved controls, sharing and revocation passed. The live Fourier player and its controls fit at 1100, 840, 390 and 320 CSS pixels.
+- Before the second connection was enabled, the [unstaged MIT link](https://www.youtube.com/watch?v=d8IDtE-Ea0o&t=202s) offered alternatives in 1.881 seconds with no model call. The public ZIP downloaded through the website matched the local build byte-for-byte and connected in a fresh Chrome profile before and after a restart. The extension generated the experiment using samples from the authorized open tab.
+- In another test of that original failure, the same link returned in 2.363 seconds with no change to the browser’s request count. Selecting the prepared Transformers lesson directly from that screen filled the form without starting another job. Clicking **Make interactive** generated a fresh softmax experiment in 5.816 seconds with decoded samples available. Compare, saved controls, sharing and revocation passed. The live Fourier player and its controls fit at 1100, 840, 390 and 320 CSS pixels.
 - A final clean profile generated an orbit from a local file in 13.422 seconds. The same browser opened 7:24 in 15.929 seconds and generated an 8:42 regression in 15.415 seconds. A natural-language edit changed the slope to 2 in 2.666 seconds. Saved restored the edited value.
 
 ## Build and operational checks
@@ -115,10 +133,11 @@ To prepare an authorized source from the operator’s machine, use `npm run stag
 | `npm run qa:web -- --paused` | Checks example access and the pause response while the operator has generation paused. |
 | `npm run qa:web -- --generate --share --compare` | Uses the live allowance for a fresh 0:00 experiment. Tests a temporary share, comparison and duplicate prompt. |
 | `npm run qa:web -- --lessons` | Generates and reopens each lesson from the picker using the live allowance. Add `--only=fourier` to limit it to one choice. |
-| `npm run qa:web -- --blocked --generate --share` | Checks the currently unavailable source and takes the picker path to a live generation. This assumes the first link is still unavailable on the host. Both links can use the live allowance if availability changes. |
+| `npm run qa:web -- --blocked` | Simulates an unavailable source in Chrome and verifies recovery without generation. To exercise a real unavailable URL, add `"--source=YOUTUBE_URL"`. A real link can use the allowance if retrieval succeeds. |
+| `npm run qa:web -- "--source=YOUTUBE_URL" --expect-fallback` | Uses a real, authorized, uncached URL. Checks for a second connection, a new experiment, the reference frame, a working control, a saved copy and another browser’s duration check. Use `--expect-prepared` instead for an already cached source. |
 | `npm run qa:web -- --generate --at=444 --moment --edit` | Uses the live allowance for the timestamp, explicit 8:42 moment and edit. |
 | `npm run qa:web -- --file` | Uses the live allowance for a local video and tests privacy and playback. |
-| `npm run qa:web:extension` | Downloads the public ZIP, checks the hash, installs it and restarts Chrome. Adding `-- --generate` requests a real experiment. |
+| `npm run qa:web:extension` | Downloads the public ZIP, checks the hash, installs it and restarts Chrome. Adding `-- --generate "--source=YOUTUBE_URL"` requests a real experiment. Add `--expect-prepared` for a server copy or `--expect-player` for tab sampling. |
 | `npm run allowance -- web` | Shows aggregate request counts, outstanding reservations and settled costs for the operator. |
 
 The [judges’ first-click benchmark](OPENINGS.md) covers the separate invited build and unprepared videos. Its results should be reported separately from these prepared web runs.

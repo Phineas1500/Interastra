@@ -338,6 +338,20 @@ test('cancelling the survey rejects late media before it can be sent to the mode
   await assert.rejects(p.thumbnail(0), { name: 'AbortError' })
 })
 
+test('moment progress distinguishes a server copy from an open player', async () => {
+  for (const type of ['file', 'player'] as const) {
+    const stages: string[] = []
+    const p = playback(info, signal, (s) => stages.push(s), fake, type)
+    await p.prime({ ...q, at: 150 })
+    assert.equal(
+      stages[0],
+      type === 'file'
+        ? 'Reading the current example from the prepared lesson'
+        : 'Reading the current example from the player',
+    )
+  }
+})
+
 test('a newly opened player can buffer sound before any forward jump', async () => {
   let buffered = 150
   const p = playback(

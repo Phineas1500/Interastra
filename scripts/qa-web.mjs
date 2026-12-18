@@ -1,15 +1,23 @@
 // The default checks examples, browser persistence and a revocable share.
-// Explicit --lessons, --generate, --moment, --file, --edit and --blocked
-// checks can use the live allowance. --paused checks the pause first.
+// Explicit --lessons, --generate, --moment, --file, --edit and --source
+// checks can use the live allowance. --blocked alone simulates a source failure.
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { createHash } from 'node:crypto'
 import { catalog } from '../src/web/examples.ts'
+import { parseLesson, watchLink } from '../src/web/model.ts'
 const args = process.argv.slice(2)
 const use = (opt) => args.includes('--' + opt)
 const only = args.find((a) => a.startsWith('--only='))?.slice(7)
+const sourceUrl = args.find((a) => a.startsWith('--source='))?.slice(9)
+const requested = sourceUrl === undefined ? undefined : parseLesson(sourceUrl)
+if (use('expect-fallback') || use('expect-prepared')) {
+  assert.ok(requested && !use('blocked'), 'Supply --source=YOUTUBE_URL')
+  assert.ok(!(use('expect-fallback') && use('expect-prepared')))
+}
+if (requested) assert.ok(!use('lessons') && !use('paused'))
 if (only !== undefined) assert.ok(use('lessons') && catalog.some((item) => item.slug === only))
 const site = 'https://interastra.dev'
 const outputs = resolve('docs/screenshots/web')
@@ -463,7 +471,7 @@ async function runJob(name, trigger) {
     await page
       .locator('#pending.failed:visible,#fullStage canvas.model:visible')
       .first()
-      .waitFor({ timeout: 280000 })
+      .waitFor({ timeout: 400000 })
   }
   await paint()
   const elapsed = await page.evaluate(() => Math.round(performance.now() - window.t0))
@@ -499,8 +507,71 @@ async function runJob(name, trigger) {
   log('evidence', (await text('#dialogBody')).slice(0, 330))
   await close()
   assert.equal(await text('#save'), 'Saved')
+  return { stages, report }
+}
+// A separate visitor requests the end of the maximum permitted duration.
+// Only the actual source can establish the duration. This cannot start a model
+// job, even if the requester accidentally supplies a full 24-hour video.
+async function verifySourceReuse(id) {
+  const p = await pageFor()
+  const stages = new Set()
+  let submitted = 0
+  try {
+    const connection = () => p.waitForResponse((r) => r.url() === site + '/api/connection')
+    const firstVisit = connection()
+    await p.goto(site, { waitUntil: 'domcontentloaded' })
+    const before = await (await firstVisit).json()
+    p.on('response', async (r) => {
+      if (r.url() === site + '/api/start') submitted++
+      if (![site + '/api/start', site + '/api/poll'].includes(r.url())) return
+      const data = await r.json().catch(() => null)
+      if (data?.state === 'working') stages.add(data.stage)
+    })
+    const after = p.waitForResponse((r) => submitted === 1 && r.url() === site + '/api/connection')
+    await p.locator('#link').fill(watchLink({ id, at: 86400 }))
+    const start = performance.now()
+    await p.locator('#startForm .make').click()
+    await p.locator('#pending.failed').waitFor()
+    const elapsed = Math.round(performance.now() - start)
+    const end = await (await after).json()
+    assert.match(await p.locator('#jobStatus').innerText(), /past the end/)
+    assert.equal(end.calls, before.calls)
+    assert.equal(submitted, 1)
+    assert.ok([...stages].every((stage) => stage === 'Waiting for the server'))
+    log('second visitor duration check', {
+      elapsed,
+      stages: [...stages],
+      calls: end.calls - before.calls,
+    })
+  } finally {
+    await p.close()
+  }
 }
 async function live() {
+  if (requested && !use('blocked')) {
+    const { stages, report } = await runJob('source', () => submit(sourceUrl))
+    assert.equal(reads, 0)
+    assert.ok(report.audio)
+    if (use('expect-fallback')) {
+      assert.ok(stages.has('Preparing the full lesson on a second connection'))
+      assert.ok([...stages].some((s) => s.startsWith('Saving the lesson')))
+    }
+    if (use('expect-prepared')) {
+      assert.ok(
+        ![...stages].some((s) =>
+          /Checking the source|Preparing the authorized video|second connection|Saving the lesson/.test(
+            s,
+          ),
+        ),
+      )
+      assert.ok([...stages].every((s) => !s.includes('from the player')))
+    }
+    await checkStill('source-frame')
+    log('interactive', await change('#fullStage'))
+    await saveAndCompare()
+    await verifySourceReuse(requested.id)
+    await press('.backHome')
+  }
   if (use('lessons')) {
     for (const [i, entry] of catalog.entries()) {
       if (only && entry.slug !== only) continue
@@ -521,11 +592,20 @@ async function live() {
     return
   }
   if (use('blocked')) {
+    if (!requested) {
+      log('recovery fixture', 'Simulated acquisition failure in Chrome')
+      await page.route(
+        site + '/api/start',
+        (route) =>
+          route.fulfill({ status: 400, json: { error: 'YouTube did not provide a usable copy.' } }),
+        { times: 1 },
+      )
+    }
     const [quota] = await Promise.all([
       page.waitForResponse((r) => starts === 1 && r.url() === site + '/api/connection', {
         timeout: 90000,
       }),
-      runJob('blocked', () => submit('https://youtu.be/d8IDtE-Ea0o?t=202')),
+      runJob('blocked', () => submit(sourceUrl ?? root)),
     ])
     const { calls } = await quota.json()
     assert.equal(calls, first.calls)
@@ -616,9 +696,10 @@ try {
   log('site', { chrome: browser.version(), ...first })
   if (
     use('paused') ||
-    !args.some((a) =>
-      ['--lessons', '--generate', '--blocked', '--file', '--edit', '--moment'].includes(a),
-    )
+    (!requested &&
+      !args.some((a) =>
+        ['--lessons', '--generate', '--blocked', '--file', '--edit', '--moment'].includes(a),
+      ))
   )
     await smoke()
   if (use('paused')) await paused()

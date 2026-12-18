@@ -169,6 +169,48 @@ test('worker rejects arbitrary clients, malformed requests and replays without l
   assert.equal(readdirSync(scratch).length, 0)
 })
 
+test('the worker itself refuses simultaneous downloads and a thirteenth attempt, even after failures', async (t) => {
+  let calls = 0
+  let release!: () => void
+  const gate = new Promise<void>((ok) => {
+    release = ok
+  })
+  const peer = await serve(
+    t,
+    sourceWorker(
+      local,
+      auth(),
+      async () => {
+        if (++calls === 1) await gate
+        throw Error('simulated failure')
+      },
+      free,
+    ),
+  )
+  const attempt = async () => {
+    const r = await fetch('http://' + local + ':' + peer.port + '/v1/' + query.id, {
+      method: 'POST',
+      headers: { 'X-Interastra-Source': authorize(privateKey, query.id) },
+    })
+    assert.equal(await r.text(), '')
+    return r.status
+  }
+  const first = attempt()
+  try {
+    await until(() => calls === 1)
+    assert.equal(await attempt(), 429)
+    assert.ok(await checkSource(peer))
+  } finally {
+    release()
+  }
+  assert.equal(await first, 502)
+  for (let i = 1; i < 12; i++) assert.equal(await attempt(), 502)
+  assert.equal(await attempt(), 429)
+  assert.ok(await checkSource(peer))
+  assert.equal(calls, 12)
+  assert.deepEqual(readdirSync(scratch), [])
+})
+
 test('Unix socket accepts only signed requests from the restricted listener', async (t) => {
   const server = sourceWorker(
     undefined,
@@ -418,6 +460,25 @@ test('rolling download allowances survive reload and do not log IDs', () => {
   assert.ok(!readFileSync(record, 'utf8').includes(query.id))
   writeFileSync(record, 'corrupt')
   assert.throws(() => reserveDownload('d'.repeat(64), record, base))
+})
+
+test('the media TTL starts at publication even if the download has an old modification time', async () => {
+  const file = join(dir, 'original-with-remote-mtime')
+  const path = fullSource(query.id)
+  copyFileSync(demo, file)
+  utimesSync(file, new Date(0), new Date(0))
+  const before = Date.now()
+  publishSource(file, path)
+  try {
+    assert.ok(statSync(path).mtimeMs >= before - 1)
+    pruneSources()
+    assert.ok(existsSync(path))
+    utimesSync(path, new Date(), new Date(0))
+    pruneSources()
+    assert.ok(!existsSync(path), 'recent access cannot extend retention')
+  } finally {
+    rmSync(path, { force: true })
+  }
 })
 
 test('acquired cache enforces age and size without evicting staged or in-use files', async () => {

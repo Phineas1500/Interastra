@@ -1,5 +1,6 @@
 // Install exactly the archive offered to public visitors. Pass --generate
-// only to test real sampling from the open, authorized YouTube lesson.
+// only to test a real authorized YouTube lesson. A website download can be
+// reused here, while saved scenes must remain private to each installation.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { execFileSync } from 'node:child_process'
@@ -7,6 +8,14 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
+import { parseLesson, watchLink } from '../src/web/model.ts'
+const position = parseLesson(
+  process.argv.find((arg) => arg.startsWith('--source='))?.slice(9) ??
+    'https://youtu.be/d8IDtE-Ea0o?t=202',
+)
+const prepared = process.argv.includes('--expect-prepared')
+const fromPlayer = process.argv.includes('--expect-player')
+if (prepared || fromPlayer) assert.ok(process.argv.includes('--generate') && !(prepared && fromPlayer))
 const site = 'https://interastra.dev'
 const folder = mkdtempSync(join(tmpdir(), 'interastra-public-qa-'))
 const { id } = JSON.parse(readFileSync('static/web/identity.json', 'utf8'))
@@ -26,8 +35,8 @@ const hash = (p) => createHash('sha256').update(readFileSync(p)).digest('hex')
 let count = 0,
   observed
 async function lesson(page) {
-  const t = 202
-  await page.goto('https://www.youtube.com/watch?v=d8IDtE-Ea0o&t=' + t + 's', {
+  const t = position.at
+  await page.goto(watchLink(position), {
     waitUntil: 'domcontentloaded',
   })
   await page.bringToFront()
@@ -79,7 +88,13 @@ async function lesson(page) {
   await page.locator('#interastra-view').screenshot({ path: join(artifacts, 'fallback-scene.png') })
   if (!(await f.locator('canvas.model').isVisible())) throw Error((await state.innerText()).slice(0, 190))
   console.log('Public extension', elapsed, 'ms', count, 'sample uploads', observed)
-  assert.ok(count > 0, 'Expected playback reads from the active tab')
+  assert.ok(observed?.calls > 0, 'Expected a new experiment in the fresh installation')
+  assert.ok(['prepared', 'live'].includes(observed.source))
+  if (prepared) {
+    assert.equal(count, 0)
+    assert.equal(observed.source, 'prepared')
+  }
+  if (fromPlayer) assert.ok(count > 0, 'Expected playback reads from the active tab')
   const slider = f.locator('input[type=range]:visible').first()
   assert.ok(await slider.isVisible())
   const before = await slider.inputValue()
@@ -91,7 +106,7 @@ async function lesson(page) {
   await f.getByRole('button', { name: /^Back to / }).click()
   await page.locator('#interastra-view').waitFor({ state: 'detached' })
   assert.ok(Math.abs((await video.evaluate((v) => v.currentTime)) - t) < 0.12)
-  console.log('Slider and return to 03:22 verified.')
+  console.log('Slider and return to', t, 'seconds verified.')
 }
 try {
   browser = await chromium.launchPersistentContext(join(folder, 'source'), {
@@ -134,6 +149,8 @@ try {
       if (result?.scene)
         observed = {
           kind: result.scene.kind,
+          source: result.source,
+          sourceMs: result.metrics?.sourceMs,
           title: result.scene.title,
           nativeAudio: result.nativeAudio,
           calls: result.metrics?.calls,

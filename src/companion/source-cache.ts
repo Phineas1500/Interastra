@@ -1,5 +1,5 @@
 import { dirname, join } from 'node:path'
-import { mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
+import { mkdirSync, readdirSync, renameSync, rmSync, statSync, utimesSync } from 'node:fs'
 import { cache, exists, hosted, Problem, settings } from './process.ts'
 
 export function freshFile(file: string) {
@@ -54,6 +54,10 @@ export function pruneSources(reserve = 0, replacing = '') {
 export function publishSource(file: string, target: string) {
   if (dirname(target) === incoming) {
     mkdirSync(incoming, { recursive: true, mode: 0o700 })
+    // A downloader can preserve the origin's Last-Modified time. Start the
+    // seven-day window at receipt, with the same clock for both download paths.
+    const now = new Date()
+    utimesSync(file, now, now)
     pruneSources(statSync(file).size, target)
   }
   renameSync(file, target)
