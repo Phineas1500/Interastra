@@ -14,6 +14,7 @@ type Progress = {
   stage: string
   read?: Read
   entry?: Experiment
+  reference?: string
   patch?: Change
   calls?: number
   totalMs?: number

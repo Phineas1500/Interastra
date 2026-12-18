@@ -10,6 +10,7 @@ import {
   examples,
   isLocal,
   parseLesson,
+  referenceImage,
   seconds,
   validateExperiment,
   watchLink,
@@ -48,6 +49,9 @@ let media: ReturnType<typeof attachSource> | undefined
 let local: LocalSource | undefined
 let selected = 0
 let active: View | undefined
+// Only the last few comparisons in this tab. Never sent to an edit, local
+// storage or a shared link. A cold reopen still has the YouTube player.
+const references = new Map<string, string>()
 let preview = example(examples[selected])
 let job: AbortController | undefined
 let saving = 0
@@ -183,7 +187,7 @@ function compare(visible: boolean) {
     media = undefined
   } else {
     media?.destroy()
-    media = attachSource(base, local)
+    media = attachSource(base, local, references.get(active.entry.proof))
   }
   renderer?.paint()
 }
@@ -276,6 +280,10 @@ async function start(pos: Position, exact: boolean, fresh: boolean) {
     )
     if (running.signal.aborted) return
     if (!result.entry) throw Error('No reliable experiment was found at this moment.')
+    if (referenceImage(result.reference)) {
+      references.set(result.entry.proof, result.reference)
+      if (references.size > 5) references.delete(references.keys().next().value!)
+    }
     const sample = result.samples
       ? result.samples +
         ' frames were inspected.' +

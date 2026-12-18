@@ -7,7 +7,7 @@ import { root, Problem } from '../companion/process.ts'
 import { Scheduler } from '../companion/jobs.ts'
 import { savedScenes } from '../companion/saved.ts'
 import { request, savedRequest, time, type RequestData, type Status } from '../core/schema.ts'
-import { sourceId, youtubeId, isLocal } from '../web/model.ts'
+import { sourceId, youtubeId, isLocal, referenceImage } from '../web/model.ts'
 import { web } from './allowance.ts'
 import { WebAccess, appOrigin, codePattern } from './web-access.ts'
 import { Throttle } from './demo.ts'
@@ -124,8 +124,8 @@ function buildRequest(raw: unknown, access: WebAccess, site: boolean): RequestDa
 function forWeb(status: Status, id: string, access: WebAccess) {
   const { result: r, ...state } = status
   if (!r) return state
-  // Keep frames, tokens, internal keys, paths and transcripts out of the
-  // website, its saved records, and opt-in shared snapshots.
+  // Never forward the raw result. Only the requesting browser gets the
+  // sampled JPEG alongside its signed, media-free experiment.
   const { calls = 0, totalMs = 0 } = r.metrics ?? {}
   if (r.patch) return { ...state, patch: r.patch, calls, totalMs }
   if (!r.scene || !r.total) throw new Problem('No verified experiment was returned.')
@@ -133,6 +133,7 @@ function forWeb(status: Status, id: string, access: WebAccess) {
   return {
     ...state,
     entry,
+    reference: !isLocal(id) && referenceImage(r.frame) ? r.frame : undefined,
     calls,
     totalMs,
     fromCache: r.source === 'cached',

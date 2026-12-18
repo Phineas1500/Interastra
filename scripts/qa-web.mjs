@@ -136,6 +136,7 @@ async function checkShare() {
 }
 async function checkPlayer(play = false) {
   if (await $('#source').isHidden()) await press('#compare')
+  if (await $('#sourceModes').isVisible()) await btn('Video')
   const frame = $('#playerMount iframe')
   assert.ok((await frame.getAttribute('src')).startsWith('https://player.interastra.dev/?v='))
   const embedded = frame.contentFrame().locator('iframe')
@@ -178,6 +179,25 @@ async function checkPlayer(play = false) {
   log('player', { ready, advances, at: await $('#when').inputValue(), note: await text('#embedNote') })
   assert.ok(ready || /unavailable|loading|couldn’t play/.test(await text('#embedNote')))
   if (use('play')) assert.ok(advances, 'The embed must report real playback progress')
+  await press('#compare')
+}
+async function checkStill() {
+  if (await $('#source').isHidden()) await press('#compare')
+  const frame = $('#playerMount img')
+  await frame.waitFor()
+  const [width, height] = await frame.evaluate(async (n) => {
+    await n.decode()
+    return [n.naturalWidth, n.naturalHeight]
+  })
+  assert.ok(width > 150 && height > 70)
+  assert.equal(await $('#playerMount iframe').count(), 0)
+  assert.equal(await $('#useTime').isVisible(), false)
+  assert.equal(
+    await page.evaluate(() => Object.values(localStorage).some((v) => v.includes('data:image/'))),
+    false,
+  )
+  log('comparison', { width, height, stored: false })
+  await shot('reference')
   await press('#compare')
 }
 async function recovery() {
@@ -404,6 +424,7 @@ async function live() {
     const stamp = args.find((a) => /^--at=\d+$/.test(a))?.slice(5) || '0'
     const url = root + '&t=' + stamp + 's'
     await runJob('generate-' + stamp, () => submit(url))
+    await checkStill()
     assert.match(await text('#originLine'), /Frames \+ audio/)
     log('liveControl', await change('#fullStage'))
     if (use('share')) await checkShare()

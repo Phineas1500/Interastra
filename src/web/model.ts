@@ -8,6 +8,13 @@ export const localId = z.string().regex(/^file-[a-f0-9]{32}$/)
 export const sourceId = z.union([youtubeId, localId])
 export type Position = { id: string; at: number }
 export const isLocal = (id: string) => localId.safeParse(id).success
+// A single bounded, raster-only comparison frame for the job owner. It
+// deliberately isn't a field of an Experiment, basis or share payload.
+export const referenceImage = (value: unknown): value is string =>
+  typeof value === 'string' &&
+  value.length >= 96 &&
+  value.length <= 1_500_000 &&
+  /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(value)
 export const watchLink = ({ id, at }: Position) =>
   'https://www.youtube.com/watch?v=' + youtubeId.parse(id) + '&t=' + Math.floor(time.parse(at)) + 's'
 

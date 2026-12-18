@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { once } from 'node:events'
-import { examples, example } from '../src/web/model.ts'
+import { examples, example, referenceImage } from '../src/web/model.ts'
 const root = mkdtempSync(join(tmpdir(), 'interastra-web-'))
 Object.assign(process.env, {
   INTERASTRA_HOME: root,
@@ -20,6 +20,23 @@ const { visitorOrigin } = await import('../src/hosted/library.ts')
 const fakeId = 'a'.repeat(32)
 const site = 'https://interastra.dev'
 const chrome = 'chrome-extension://' + fakeId
+const frame =
+  'data:image/jpeg;base64,' +
+  Buffer.from([255, 216, 255, ...Array(80).fill(5), 255, 217]).toString('base64')
+test('comparison transport allows only bounded JPEG data and never remote or active content', () => {
+  assert.equal(referenceImage(frame), true)
+  for (const value of [
+    undefined,
+    'file:///private',
+    'https://example.org/frame.jpg',
+    'javascript:alert(1)',
+    frame.replace('jpeg', 'svg+xml'),
+    frame + '#',
+    frame + 'A'.repeat(1500000),
+  ]) {
+    assert.equal(referenceImage(value), false)
+  }
+})
 test('operator chooses known sizes before approximate stream sizes', () => {
   const parts = boundedFormat(1000000).split('/')
   assert.match(parts[0], /filesize<850000/)
@@ -52,7 +69,7 @@ test('web identity, jobs, quota pause, shares and extension are isolated end to 
       scene: ex.scene,
       total: ex.duration,
       nativeAudio: true,
-      frame: 'do not serialize',
+      frame,
       key: 'private',
       metrics: { calls: 1, inputTokens: 2000 },
     }
@@ -118,6 +135,8 @@ test('web identity, jobs, quota pause, shares and extension are isolated end to 
   const result = (await api('poll', { job }, a.cookie)).data
   assert.equal(result.state, 'done')
   assert.equal(result.entry.base.scene.title, ex.scene.title)
+  assert.equal(result.reference, frame)
+  assert.doesNotMatch(JSON.stringify(result.entry), /data:image/)
   assert.doesNotMatch(JSON.stringify(result), /do not serialize|private|inputTokens/)
   assert.equal((await api('connection', {}, a.cookie)).data.reason, 'daily')
   assert.equal((await api('connection', {}, b.cookie)).data.paused, false)
@@ -125,8 +144,11 @@ test('web identity, jobs, quota pause, shares and extension are isolated end to 
     data: { code },
   } = await api('share', result.entry, a.cookie)
   assert.ok(code)
+  assert.equal((await api('share', { ...result.entry, reference: frame }, a.cookie)).status, 400)
   assert.equal((await api('revoke', { code }, b.cookie)).data.removed, false)
-  assert.equal((await api('view', { code })).data.entry.state.title, ex.scene.title)
+  const shared = (await api('view', { code }, b.cookie)).data
+  assert.equal(shared.entry.state.title, ex.scene.title)
+  assert.doesNotMatch(JSON.stringify(shared), /data:image|reference|frame":/)
   assert.equal((await api('revoke', { code }, a.cookie)).data.removed, true)
   assert.equal((await api('view', { code })).status, 400)
   await api('cancel', { job }, a.cookie)

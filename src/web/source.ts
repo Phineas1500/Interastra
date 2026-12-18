@@ -48,9 +48,10 @@ export async function localSource(file: File) {
   }
 }
 export type LocalSource = Awaited<ReturnType<typeof localSource>>
-export function attachSource(pos: Position, local?: LocalSource) {
+export function attachSource(pos: Position, local?: LocalSource, reference?: string) {
   const { id, at } = pos
   const mount = document.querySelector<HTMLElement>('#playerMount')!
+  const modes = document.querySelector<HTMLElement>('#sourceModes')!
   const note = document.querySelector<HTMLElement>('#embedNote')!
   const when = document.querySelector<HTMLInputElement>('#when')!
   const use = document.querySelector<HTMLButtonElement>('#useTime')!
@@ -59,6 +60,8 @@ export function attachSource(pos: Position, local?: LocalSource) {
   let current = at,
     player: HTMLIFrameElement | undefined
   when.value = fmt(at)
+  modes.hidden = true
+  use.hidden = false
   when.disabled = go.disabled = false
   note.replaceChildren()
   mount.replaceChildren()
@@ -171,7 +174,42 @@ export function attachSource(pos: Position, local?: LocalSource) {
     online.target = '_blank'
     online.rel = 'noreferrer'
     addEventListener('message', message)
-    loadPlayer()
+    if (!reference) loadPlayer()
+    else {
+      const choose = (still: boolean) => {
+        showStill.setAttribute('aria-pressed', String(still))
+        showVideo.setAttribute('aria-pressed', String(!still))
+        use.hidden = still
+        if (!still) {
+          if (!player) {
+            current = at
+            restarted = false
+            loadPlayer()
+          }
+          return
+        }
+        pause()
+        clearTimeout(timer)
+        clearTimeout(buffer)
+        player = undefined
+        const frame = el('img')
+        frame.alt = 'Lesson frame near ' + fmt(at)
+        frame.draggable = false
+        frame.onerror = () => {
+          if (!mount.contains(frame)) return
+          modes.hidden = true
+          choose(false)
+        }
+        frame.src = reference
+        normal()
+        mount.replaceChildren(frame)
+      }
+      const showStill = btn('Lesson frame · ' + fmt(at), () => choose(true))
+      const showVideo = btn('Video', () => choose(false))
+      modes.replaceChildren(showStill, showVideo)
+      modes.hidden = false
+      choose(true)
+    }
   }
   return {
     id,
@@ -188,6 +226,8 @@ export function attachSource(pos: Position, local?: LocalSource) {
       pause()
       removeEventListener('message', message)
       video?.removeEventListener('timeupdate', update)
+      modes.replaceChildren()
+      modes.hidden = true
       mount.replaceChildren()
     },
   }
