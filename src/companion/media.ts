@@ -1,11 +1,26 @@
+import { library } from '../hosted/library.ts'
 import { join, resolve } from 'node:path'
 import { statSync, readdirSync, renameSync } from 'node:fs'
 
 import { clamp, taskTime, videoId, type Snapshot } from '../core/schema.ts'
-import { cache, run, settings, temp, clean, read, save, Problem, exists, digest } from './process.ts'
+import {
+  cache,
+  run,
+  settings,
+  temp,
+  clean,
+  read,
+  save,
+  Problem,
+  exists,
+  digest,
+  hosted,
+} from './process.ts'
+import { directTarget } from './direct-target.ts'
 import type { Meter } from './astra.ts'
 
 export type Media = {
+  playback?: boolean
   file: string
   offset: number
   duration: number
@@ -29,7 +44,7 @@ export interface VideoSource {
 }
 export const maxBytes = Math.floor((settings.mediaMB || 320) * 1024 * 1024)
 export const model = settings.whisper || 'base.en'
-const allowed = [
+export const localFormats = [
   '-protocol_whitelist',
   'file,pipe',
   '-format_whitelist',
@@ -59,7 +74,7 @@ export async function probe(file: string, signal?: AbortSignal) {
     [
       '-v',
       'error',
-      ...allowed,
+      ...localFormats,
       '-show_entries',
       'stream=codec_type,width,height:format=duration',
       '-of',
@@ -120,6 +135,9 @@ const ytdlp = [
   '--no-cookies-from-browser',
   '--no-remote-components',
 ]
+// An adaptive video read can only recover as much detail as the original.
+// Keep the legacy Mac cache independent from the private API library.
+const detailed = hosted || process.env.INTERASTRA_STAGE === '1'
 async function download(id: string, req: Snapshot, signal: AbortSignal, stage: Stage): Promise<Media> {
   const url = 'https://www.youtube.com/watch?v=' + id
   const full = join(cache, 'yt-' + id + '.mp4')
@@ -148,8 +166,13 @@ async function download(id: string, req: Snapshot, signal: AbortSignal, stage: S
         exists(resolve('.venv/bin/yt-dlp')) ? resolve('.venv/bin/yt-dlp') : 'yt-dlp',
         [
           ...ytdlp,
+          ...(detailed ? ['--js-runtimes', 'node'] : []),
           '-f',
-          'b[ext=mp4][height<=720]/bv[height<=720][vcodec^=avc1]+ba[ext=m4a]/b[height<=720]',
+          detailed
+            ? 'bv[height<=1080][vcodec^=avc1][filesize<?' +
+              Math.floor(maxBytes * 0.85) +
+              ']+ba[ext=m4a]/b[ext=mp4][height<=720]'
+            : 'b[ext=mp4][height<=720]/bv[height<=720][vcodec^=avc1]+ba[ext=m4a]/b[height<=720]',
           '--max-filesize',
           String(maxBytes),
           '--match-filter',
@@ -217,6 +240,81 @@ export const source: VideoSource = {
     return download(id, req, signal, stage)
   },
 }
+export type Excerpt = { start: number; end: number; times: number[] }
+export function decoder(m: Media, t: number) {
+  return [
+    '-v',
+    'error',
+    '-nostdin',
+    '-threads',
+    '2',
+    ...localFormats,
+    '-ss',
+    String(Math.max(0, t - m.offset)),
+    '-i',
+    m.file,
+  ]
+}
+// All media paths are generated inside private directories. The decoder
+// accepts only local containers. No source metadata is interpolated in a command.
+export async function stillFrame(m: Media, at: number, cwd: string, signal: AbortSignal, small = false) {
+  const key = digest([m.signature, at, small ? 3 : 2])
+  const file = join(cache, 'frame-' + key + '.jpg')
+  if (freshFile(file)) return file
+  const output = join(cwd, key + '.jpg')
+  const r = await run(
+    'ffmpeg',
+    [
+      ...decoder(m, at),
+      '-frames:v',
+      '1',
+      '-vf',
+      (small ? 'scale=640:400' : 'scale=960:600') + ':force_original_aspect_ratio=decrease',
+      '-q:v',
+      '3',
+      output,
+    ],
+    { signal, ms: 18000 },
+  )
+  if (r.code || !exists(output)) throw new Problem('Could not extract a frame. Try a nearby time.')
+  renameSync(output, file)
+  return file
+}
+export async function soundClip(
+  m: Media,
+  segment: Excerpt,
+  cwd: string,
+  index: number,
+  signal: AbortSignal,
+) {
+  const file = join(cwd, 'clip-' + index + '.wav')
+  const seconds = segment.end - segment.start
+  if (!(seconds > 0 && seconds <= 15)) throw new Problem('Invalid audio range.')
+  const r = await run(
+    'ffmpeg',
+    [
+      ...decoder(m, segment.start),
+      '-t',
+      String(seconds),
+      '-vn',
+      '-map',
+      '0:a:0',
+      '-map_metadata',
+      '-1',
+      '-ac',
+      '1',
+      '-ar',
+      '16000',
+      '-c:a',
+      'pcm_s16le',
+      file,
+    ],
+    { signal, ms: 18000 },
+  )
+  if (r.code || !exists(file) || statSync(file).size <= 80)
+    throw new Problem('The audio track could not be decoded.')
+  return file
+}
 export async function prepare(
   m: Media,
   range: number[],
@@ -225,6 +323,7 @@ export async function prepare(
   stage: Stage,
   metrics: Meter,
   wide = false,
+  observations?: Transcript,
 ): Promise<Prepared> {
   const [start, end] = range
   const before = Date.now()
@@ -240,31 +339,19 @@ export async function prepare(
       nearest,
     ]),
   ).sort((a, b) => a - b)
-  const frames = times.map((t) => join(cache, 'frame-' + digest([m.signature, t, 2]) + '.jpg'))
+  const frames: string[] = []
   const file = join(cache, 'words-' + digest([m.signature, start, end, model, 1]) + '.json')
-  let transcript = cached<Transcript>(file)
-  const input = (t: number) => [
-    '-v',
-    'error',
-    '-nostdin',
-    '-threads',
-    '2',
-    ...allowed,
-    '-ss',
-    String(Math.max(0, t - m.offset)),
-    '-i',
-    m.file,
-  ]
+  let transcript = observations ?? cached<Transcript>(file)
   const cwd = temp()
   try {
-    stage('Extracting frames and local audio')
+    stage(observations ? 'Checking the selected example in detail' : 'Extracting frames and local audio')
     async function words() {
       if (transcript || !m.audio) return
       const pcm = join(cwd, 'speech.pcm')
       const r = await run(
         'ffmpeg',
         [
-          ...input(start),
+          ...decoder(m, start),
           '-t',
           String(end - start),
           '-vn',
@@ -300,24 +387,7 @@ export async function prepare(
     }
     async function extract(offset: number) {
       for (let i = offset; i < times.length; i += 3) {
-        if (freshFile(frames[i])) continue
-        const target = join(cwd, i + '.jpg')
-        const r = await run(
-          'ffmpeg',
-          [
-            ...input(times[i]),
-            '-frames:v',
-            '1',
-            '-vf',
-            'scale=960:600:force_original_aspect_ratio=decrease',
-            '-q:v',
-            '3',
-            target,
-          ],
-          { signal },
-        )
-        if (r.code || !exists(target)) throw new Problem('Could not extract a frame. Try a nearby time.')
-        renameSync(target, frames[i])
+        frames[i] = await stillFrame(m, times[i], cwd, signal)
       }
     }
     const tasks = await Promise.allSettled([words(), extract(0), extract(1), extract(2)])
@@ -345,10 +415,27 @@ export function preparedMedia(req: Snapshot): Media | undefined {
   else if (mapping?.path) {
     file = resolve(mapping.path)
     offset = mapping.offset
-  } else if (mapping?.url) return
-  else {
+  } else if (mapping?.url) {
+    file = directTarget(mapping.url)
+    offset = mapping.offset
+    if (!freshFile(file)) return
+  } else {
     file = join(cache, 'yt-' + id + '.mp4')
     if (!freshFile(file)) {
+      if (hosted) {
+        const info = cached<{ duration: number; audio: boolean; signature: string }>(
+          join(library(), 'player-' + id + '.json'),
+        )
+        if (
+          info &&
+          info.duration > 0 &&
+          info.duration <= 86400 &&
+          (!req.duration || Math.abs(info.duration - req.duration) < 1) &&
+          info.signature === digest(['player', id, info.duration, info.audio])
+        )
+          return { ...info, offset: 0, file: '', total: info.duration, playback: true }
+        return
+      }
       const start = Math.max(0, Math.floor(req.at - 74)),
         end = Math.ceil(Math.max(req.at + 2, 7))
       file = join(cache, 'yt-' + id + '-' + start + '-' + end + '.mp4')
@@ -375,7 +462,7 @@ export async function similarFrame(media: Media, a: number, b: number, signal: A
   const input = (time: number) => [
     '-threads',
     '1',
-    ...allowed,
+    ...localFormats,
     '-ss',
     String(time - media.offset),
     '-i',

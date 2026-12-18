@@ -1,6 +1,40 @@
 import { clamp } from './schema.ts'
 export const rad = Math.PI / 180
 export type V = [number, number, number]
+// The first wave series label names the basis. Older scenes did not
+// include a basis label and used sine for both components.
+export function waveBasis(labels: string[]) {
+  const basis = labels[0]?.trim().toLowerCase()
+  return basis === 'cosine' || basis === 'cos' ? Math.cos : Math.sin
+}
+// Subtracting the largest logit avoids overflow even at very low temperatures.
+// At zero, sample uniformly among tied maxima (the limit from the right).
+export function probabilities(logits: number[], temperature: number) {
+  const top = Math.max(...logits)
+  const weights = logits.map((x) =>
+    temperature === 0 ? Number(x === top) : Math.exp((x - top) / temperature),
+  )
+  const sum = weights.reduce((a, b) => a + b, 0)
+  const p = weights.map((w) => w / sum)
+  return { p, peak: Math.max(...p), entropy: -p.reduce((s, x) => (x ? s + x * Math.log2(x) : s), 0) }
+}
+export function regression(data: number[], slope: number, intercept: number) {
+  const points = Array.from(
+    { length: data.length / 2 },
+    (_, i) => [data[i * 2], data[i * 2 + 1]] as const,
+  )
+  const meanX = points.reduce((a, [x]) => a + x, 0) / points.length
+  const meanY = points.reduce((a, [, y]) => a + y, 0) / points.length
+  const xx = points.reduce((a, [x]) => a + (x - meanX) ** 2, 0)
+  const xy = points.reduce((a, [x, y]) => a + (x - meanX) * (y - meanY), 0)
+  const error = points.reduce((a, [x, y]) => a + (slope * x + intercept - y) ** 2, 0)
+  return {
+    points,
+    slope: xy / xx,
+    intercept: meanY - meanX * (xy / xx),
+    rmse: Math.sqrt(error / points.length),
+  }
+}
 export function section(tilt: number, h: number, limit = 2.6) {
   // z = h + x tan(tilt). Parameterizing each generator avoids the parabolic singularity.
   const a = tilt * rad,
@@ -159,6 +193,15 @@ export function rotation(t: number, f: number, amplitude: number, harmonics: num
   add(amplitude, f, 0)
   for (let i = 0; i < harmonics.length; i += 3) add(harmonics[i], f * harmonics[i + 1], harmonics[i + 2])
   return tips
+}
+// Find a common period in base revolutions. Fractional frequencies can
+// take several turns to close. For aperiodic or very long traces retain
+// a bounded one-turn trail without connecting its ends.
+export function traceTurns(harmonics: number[]) {
+  for (let n = 1; n <= 12; n++) {
+    if (harmonics.every((v, i) => i % 3 !== 1 || Math.abs(v * n - Math.round(v * n)) < 1e-7)) return n
+  }
+  return 1
 }
 // Small-angle projected diameter ratio of two objects. A is nearer than B.
 export function projectedRatio(distance: number, diameter: number) {

@@ -6,6 +6,7 @@ export type Ideas = Pick<Concept, 'start' | 'end' | 'anchor' | 'suggestions'>[]
 export function ideasFrom(req: RequestData, result?: Result): Ideas {
   if (
     !result?.analysis ||
+    result.av ||
     req.intent ||
     req.scope === 'edit' ||
     req.selected ||

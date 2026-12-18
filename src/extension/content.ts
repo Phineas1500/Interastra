@@ -1,6 +1,12 @@
+import sheet from './controls.css'
+import { el, icon } from '../client/ui.ts'
 import type { Snapshot } from '../core/schema.ts'
 import { fmt } from '../core/format.ts'
 import { suggestionsAt, type Ideas } from '../core/suggestions.ts'
+import { PlaybackReader } from './playback.ts'
+const playback = __HOSTED__ ? new PlaybackReader() : undefined
+import { BrowserFrames } from '../standalone/capture.ts'
+const browserFrames = __STANDALONE__ ? new BrowserFrames() : undefined
 declare const __FIXTURE__: boolean
 const marker = 'interastra-button'
 let id = '',
@@ -8,8 +14,11 @@ let id = '',
   shadow: ShadowRoot | undefined,
   menu: HTMLDivElement | undefined,
   primary: HTMLButtonElement,
+  historyButton: HTMLButtonElement,
   drop: HTMLButtonElement
 let overlay: HTMLElement | undefined,
+  panelFrame: HTMLIFrameElement | undefined,
+  pickerHeight = 0,
   focusMode = false,
   nonce = '',
   opening = false,
@@ -24,6 +33,7 @@ function setPreparation(msg: string) {
   if (note) note.textContent = msg
 }
 function stopProgress() {
+  browserFrames?.clear()
   generation++
   clearTimeout(warming)
   prepared = ''
@@ -72,6 +82,19 @@ function lesson() {
   return v
 }
 const rpc = (op: string, data: unknown = {}) => chrome.runtime.sendMessage({ op, data })
+let countVersion = 0
+async function refreshCount() {
+  const key = id,
+    version = ++countVersion
+  if (!lesson() || !root) return
+  const { count } = await rpc('count', { id: key }).catch(() => ({}))
+  if (version !== countVersion || id !== key || !root || identity() !== key) return
+  historyButton.replaceChildren(icon('history'))
+  const present = Number.isInteger(count) && count > 0
+  if (present) historyButton.append(el('span', '', count > 99 ? '99+' : String(count)))
+  historyButton.title = present ? 'Saved scenes (' + count + ')' : 'Saved scenes'
+  historyButton.setAttribute('aria-label', historyButton.title)
+}
 function button(name: string, fn: () => void) {
   const b = document.createElement('button')
   b.type = 'button'
@@ -83,9 +106,24 @@ function button(name: string, fn: () => void) {
   return b
 }
 function closeMenu(focus = false) {
+  if (menu?.matches(':popover-open')) menu.hidePopover()
   menu?.replaceChildren()
+  if (menu) delete menu.dataset.page
   drop?.setAttribute('aria-expanded', 'false')
-  if (focus) drop.focus()
+  if (focus) drop.focus({ preventScroll: true })
+}
+function nested(name: string, ...children: HTMLElement[]) {
+  if (!menu) return
+  const back = button(name, () => {
+    closeMenu()
+    pop()
+  })
+  back.className = 'heading'
+  back.setAttribute('aria-label', 'Back to exploration options')
+  back.prepend(icon('back'))
+  menu.dataset.page = name
+  menu.replaceChildren(back, ...children)
+  positionMenu()
 }
 function pop() {
   if (menu?.childNodes.length) {
@@ -94,11 +132,13 @@ function pop() {
   }
   const v = lesson()
   if (!v || !menu) return
-  const at = v.currentTime
-  const moment = button('Explore this moment   ' + fmt(at), () => start('moment'))
+  const at = saved?.at ?? v.currentTime
+  const moment = button('Explore this moment', () => start('moment', undefined, '', false, 'exact'))
+  moment.prepend(icon('scope'))
+  moment.append(el('time', '', fmt(at)))
   const all = button('Explore entire video', () => start('whole'))
   const custom = button('Custom request', () => {
-    const t = lesson()?.currentTime ?? at,
+    const t = saved?.at ?? lesson()?.currentTime ?? at,
       field = document.createElement('textarea')
     field.rows = 2
     field.placeholder = 'What would you like to explore?'
@@ -123,15 +163,20 @@ function pop() {
         )
       }
     }
-    check.onchange = suggest
-    const submit = () => start(check.checked ? 'whole' : 'moment', t, field.value)
+    const submit = button('Explore at ' + fmt(t), () =>
+      start(check.checked ? 'whole' : 'moment', t, field.value),
+    )
+    submit.className = 'confirm'
+    check.onchange = () => {
+      submit.textContent = check.checked ? 'Explore entire video' : 'Explore at ' + fmt(t)
+      suggest()
+    }
     field.onkeydown = (e) => {
       e.stopPropagation()
-      if (e.key === 'Enter' && !e.shiftKey) {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
         e.preventDefault()
-        submit()
+        start(check.checked ? 'whole' : 'moment', t, field.value)
       }
-      if (e.key === 'Escape') closeMenu(true)
     }
     field.oninput = () => {
       field.style.height = 'auto'
@@ -139,7 +184,7 @@ function pop() {
       suggest()
     }
     suggest()
-    menu!.replaceChildren(field, label, tips, button('Explore · ' + fmt(t), submit))
+    nested('Custom request', field, label, tips, submit)
     field.focus()
   })
   const settings = button('Prepare while watching', async () => {
@@ -151,38 +196,109 @@ function pop() {
     status.className = 'preparation'
     status.role = 'status'
     status.textContent = preparation
-    note.textContent =
-      'For this authorized video only. Media stays local. Indexing sends selected frames and a local transcript to Astra using your ChatGPT allowance.'
-    const options = [
-      ['off', 'Off'],
-      ['prepare', 'Cache media locally'],
-      ['index', 'Cache and find concepts'],
-    ].map(([val, label]) =>
-      button((val === (current || 'off') ? '✓ ' : '') + label, async () => {
+    note.textContent = __HOSTED__
+      ? 'Only for this lesson. Finding concepts uploads the video to OpenAI and uses the server owner’s API credits.'
+      : __STANDALONE__
+        ? 'Keep up to 72 seconds of recent frames and visible captions for this video in memory. They stay here until you request an experiment.'
+        : 'For this video only. Finding concepts sends frames and a local transcript to Astra using your ChatGPT allowance.'
+    const options = (
+      __STANDALONE__
+        ? ([
+            ['off', 'Off', 'Use the paused frame when you ask.', 'clock'],
+            ['prepare', 'Include recent context', 'Collect as you watch. No model calls.', 'history'],
+          ] as const)
+        : ([
+            ['off', 'Off', 'Prepare only when you ask.', 'clock'],
+            [
+              'prepare',
+              __HOSTED__ ? 'Cache media on Oracle' : 'Cache media locally',
+              __HOSTED__ ? 'Prepare video without model calls.' : 'Save the video on this Mac.',
+              'download',
+            ],
+            ['index', 'Cache and find concepts', 'Prepare a list of moments to explore.', 'chapters'],
+          ] as const)
+    ).map(([val, label, description, glyph]) => {
+      const option = button('', async () => {
         if (key !== 'prep-' + id) return
         await chrome.storage.local.set({ [key]: val })
         if (key !== 'prep-' + id) return
         closeMenu(true)
         stopProgress()
-        await rpc('stop')
+        if (!__STANDALONE__) await rpc('stop')
         void warm()
-      }),
-    )
-    menu.replaceChildren(note, status, ...options)
-    const active = current === 'prepare' ? 1 : current === 'index' ? 2 : 0
+      })
+      const selected = val === (current || 'off')
+      option.className = 'option'
+      option.setAttribute('aria-pressed', String(selected))
+      option.setAttribute('aria-label', label)
+      const text = el('span', '', label)
+      text.append(el('small', '', description))
+      option.append(icon(glyph), text)
+      if (selected) option.append(icon('tick'))
+      return option
+    })
+    nested('Prepare while watching', note, status, ...options)
+    const active = current === 'prepare' ? 1 : !__STANDALONE__ && current === 'index' ? 2 : 0
     options[active].focus({ preventScroll: true })
   })
-  menu.append(moment, all, custom, settings)
+  all.prepend(icon('chapters'))
+  custom.prepend(icon('pencil'))
+  custom.append(icon('next'))
+  settings.prepend(icon('download'))
+  settings.append(icon('next'))
+  const library = button('Saved scenes', () => start('moment', undefined, '', true))
+  library.prepend(icon('history'))
+  library.append(icon('next'))
+  const account = button('', () => {
+    closeMenu(true)
+    void rpc('account')
+  })
+  const label = el(
+    'span',
+    '',
+    __DEMO__ ? 'Demo access' : __HOSTED__ ? 'Private server' : 'ChatGPT account',
+  )
+  account.append(icon('account'), label, icon('external'))
+  menu.append(moment, all, custom)
+  if (!__COMPETITION__) {
+    const native = button(__STANDALONE__ ? 'Analyze video and audio' : 'Import reviewed lesson', () =>
+      start('moment', undefined, '', false, 'av'),
+    )
+    native.prepend(icon('volume'))
+    native.append(icon('next'))
+    menu.append(native)
+  }
+  menu.append(el('hr'), library, settings, el('hr'), account)
+  void rpc('connection')
+    .then(({ connection, paused }) => {
+      if (!account.isConnected) return
+      if (__HOSTED__)
+        label.textContent = paused ? 'Astra API paused' : __DEMO__ ? 'Demo access' : 'Private server'
+      else if (paused) label.textContent = 'ChatGPT usage paused'
+      else if (connection === 'signed-out') label.textContent = 'Sign in with ChatGPT'
+      else if (connection === 'locked') label.textContent = 'Resume session'
+      else if (connection === 'permission') label.textContent = 'Enable ChatGPT plan'
+    })
+    .catch(() => {})
   drop.setAttribute('aria-expanded', 'true')
+  menu.showPopover()
   positionMenu()
   moment.focus({ preventScroll: true })
 }
 function positionMenu() {
   if (!menu?.childNodes.length || !root) return
+  // Reparenting the toolbar on a YouTube layout change dismisses native
+  // popovers. Clear the old contents so the very next click opens it.
+  if (!menu.matches(':popover-open')) return closeMenu()
   const r = root.getBoundingClientRect()
-  menu.style.left = Math.max(8, Math.min(innerWidth - 302, r.right - 290)) + 'px'
-  menu.style.top = r.top > 310 ? 'auto' : r.bottom + 8 + 'px'
-  menu.style.bottom = r.top > 310 ? innerHeight - r.top + 8 + 'px' : 'auto'
+  const spaceAbove = r.top - 16
+  const spaceBelow = innerHeight - r.bottom - 16
+  const above = spaceAbove > Math.min(menu.scrollHeight, 352) || spaceAbove > spaceBelow
+  menu.style.maxHeight = Math.max(100, Math.min(innerHeight - 16, above ? spaceAbove : spaceBelow)) + 'px'
+  const w = menu.offsetWidth
+  menu.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + 'px'
+  menu.style.top = above ? 'auto' : Math.max(8, r.bottom + 8) + 'px'
+  menu.style.bottom = above ? Math.max(8, innerHeight - r.top + 8) + 'px' : 'auto'
 }
 function mount() {
   root = document.createElement('span')
@@ -191,46 +307,44 @@ function mount() {
     'display:inline-flex!important;vertical-align:middle;flex:0 0 auto;align-items:center;margin:0 8px;position:relative;'
   shadow = root.attachShadow({ mode: 'closed' })
   const style = document.createElement('style')
-  style.textContent = `
- :host{--fg:#0f0f0f;--btn:rgba(0,0,0,.06);--hover:rgba(0,0,0,.11);--edge:rgba(0,0,0,.15);--panel:white;--accent:#076999;color-scheme:light;line-height:normal}
- :host([dark]){--fg:#f1f1f1;--btn:rgba(255,255,255,.1);--hover:rgba(255,255,255,.19);--edge:#ffffff32;--panel:#282828;--accent:#9de1ff;color-scheme:dark}
- button,textarea,p,label{font:500 14px/20px Roboto,Arial,sans-serif;color:var(--fg);box-sizing:border-box;letter-spacing:normal}
- button{background:var(--btn);border:none;cursor:pointer;white-space:nowrap;display:flex;align-items:center;justify-content:center;gap:8px;height:36px}
- button:hover{background:var(--hover)}button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
- .primary{border-radius:19px 0 0 19px;padding:0 12px 0 14px}.drop{padding:0 11px 0 8px;border-left:1px solid var(--edge);border-radius:0 19px 19px 0}
- svg{width:18px;height:18px;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;fill:none}.primary svg{color:var(--accent)}
- .menu{position:fixed;display:flex;flex-direction:column;width:290px;padding:7px;gap:3px;z-index:2147483646;background:var(--panel);border-radius:14px;box-shadow:0 4px 30px #0004;border:1px solid var(--edge)}
- .menu:empty{display:none}.menu button{justify-content:flex-start;padding:0 12px;background:transparent;border-radius:8px}.menu button:hover{background:var(--btn)}p,label{font-weight:400;font-size:13px;margin:5px 10px}label{display:flex;align-items:center;gap:8px}textarea{width:100%;resize:none;background:var(--btn);border:0;border-radius:8px;padding:9px;font-weight:400}
- .preparation:empty,.ideas:empty{display:none}.preparation{color:var(--accent);font-weight:500}
- .ideas{overflow:auto;max-height:124px}.ideas button{color:var(--accent);font-size:13px;line-height:17px;white-space:normal;text-align:left;height:auto;width:100%;padding:6px 10px;overflow-wrap:anywhere}
- .menu{max-height:calc(100vh - 65px);overflow:auto}.menu>*{flex-shrink:0}
- `
+  style.textContent = sheet
   primary = button('Make interactive', () => start('moment'))
   primary.className = 'primary'
+  historyButton = button('', () => start('moment', undefined, '', true))
+  historyButton.className = 'history'
+  historyButton.setAttribute('aria-label', 'Saved scenes')
+  historyButton.setAttribute('aria-haspopup', 'dialog')
+  historyButton.title = 'Saved scenes'
+  historyButton.append(icon('history'))
   drop = button('', pop)
   drop.className = 'drop'
   drop.setAttribute('aria-label', 'More ways to explore')
-  drop.setAttribute('aria-haspopup', 'true')
+  drop.setAttribute('aria-haspopup', 'dialog')
   drop.setAttribute('aria-expanded', 'false')
-  for (const [node, d] of [
-    [primary, 'M12 2 21 7v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10'],
-    [drop, 'M6 9l6 6 6-6'],
-  ] as const) {
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'),
-      p = document.createElementNS(svg.namespaceURI, 'path')
-    svg.setAttribute('viewBox', '0 0 24 24')
-    p.setAttribute('d', d)
-    svg.append(p)
-    node.prepend(svg)
-  }
-  menu = document.createElement('div')
-  menu.className = 'menu'
-  shadow.append(style, primary, drop, menu)
+  primary.prepend(icon('cube'))
+  drop.prepend(icon('drop'))
+  menu = el('div', 'menu')
+  // YouTube's action row creates its own stacking context. A native popover
+  // escapes it while keeping the menu inside our closed shadow root.
+  menu.popover = 'manual'
+  menu.setAttribute('role', 'dialog')
+  menu.setAttribute('aria-label', 'More ways to explore')
+  // During a Tab action the old control blurs before Chrome assigns the
+  // next control. Never remove a suggestion while it is receiving focus.
+  shadow.addEventListener('focusout', (event) => {
+    const next = (event as FocusEvent).relatedTarget
+    if (next instanceof Node && shadow?.contains(next)) return
+    const current = shadow
+    setTimeout(() => {
+      if (current === shadow && !current?.activeElement && menu?.childNodes.length) closeMenu()
+    }, 0)
+  })
+  shadow.append(style, primary, historyButton, drop, menu)
+  void refreshCount()
   for (const event of ['keypress', 'keyup']) shadow.addEventListener(event, (e) => e.stopPropagation())
   shadow.addEventListener('keydown', (e) => {
     const ev = e as KeyboardEvent
     ev.stopPropagation()
-    if (ev.key === 'Escape') closeMenu(true)
     if (['ArrowDown', 'ArrowUp'].includes(ev.key)) {
       ev.preventDefault()
       if (!menu?.childNodes.length) {
@@ -250,6 +364,27 @@ function mount() {
 function place() {
   if (!overlay) return
   const rect = player()?.getBoundingClientRect()
+  overlay.style.colorScheme = document.documentElement.hasAttribute('dark') ? 'dark' : 'light'
+  if (pickerHeight) {
+    const width = Math.min(384, innerWidth - 24)
+    const height = Math.min(pickerHeight, innerHeight - 24)
+    const action = root?.getBoundingClientRect()
+    const bottom = Math.min(
+      innerHeight - 12,
+      (rect?.bottom ?? innerHeight) - 12,
+      action && action.top > height + 20 ? action.top - 10 : innerHeight,
+    )
+    const below = action && bottom - height < 12 && action.bottom + height + 22 <= innerHeight
+    const right = Math.min(innerWidth - 12, (rect?.right ?? innerWidth) - 12)
+    Object.assign(overlay.style, {
+      top: (below ? Math.max(12, action.bottom + 10) : Math.max(12, bottom - height)) + 'px',
+      left: Math.max(12, right - width) + 'px',
+      width: width + 'px',
+      height: height + 'px',
+      boxShadow: '0 10px 40px #0004, 0 1px 6px #0002',
+    })
+    return
+  }
   const big =
     focusMode ||
     !rect ||
@@ -268,66 +403,163 @@ function place() {
   })
 }
 function finish(restore = false, at?: number) {
+  playback?.cancel()
+  browserFrames?.stop()
   const old = saved
+  closeMenu()
   overlay?.remove()
   overlay = undefined
+  panelFrame = undefined
+  pickerHeight = 0
+  old?.focus.removeAttribute('aria-busy')
   saved = undefined
   nonce = ''
   opening = false
   focusMode = false
   if (restore && old && identity() === old.id && old.video === lesson()) {
     const v = old.video
-    v.currentTime = Math.min(at ?? old.at, v.duration)
-    v.playbackRate = old.rate
+    const target = Math.min(at ?? old.at, v.duration)
+    // A redundant seek can discard the decoded frame and race a subsequent
+    // scrub on YouTube. In the common case the lesson is already parked here.
+    if (Math.abs(v.currentTime - target) > 0.001) v.currentTime = target
+    if (v.playbackRate !== old.rate) v.playbackRate = old.rate
     old.focus.focus({ preventScroll: true })
     if (old.playing) void v.play().catch(() => {})
     else v.pause()
+    void refreshCount()
   }
 }
-async function start(scope: 'moment' | 'whole', at?: number, intent = '') {
+async function start(
+  scope: 'moment' | 'whole',
+  at?: number,
+  intent = '',
+  browse = false,
+  method?: 'exact' | 'av',
+) {
   const clickedAt = performance.timeOrigin + performance.now()
   const v = lesson()
-  if (!v || opening || overlay) return
+  if (!v || opening) return
+  if (overlay) {
+    if (pickerHeight || !nonce || saved?.video !== v) return
+    closeMenu()
+    panelFrame?.focus({ preventScroll: true })
+    await rpc('toolbar', { nonce, scope, intent, browse, method }).catch(() => {})
+    return
+  }
   const req: Snapshot = { id, at: at ?? v.currentTime, duration: v.duration, scope, intent }
+  if (method === 'exact') req.exact = true
   const capture = (saved = {
     video: v,
     at: req.at,
     rate: v.playbackRate,
     playing: !v.paused,
     id,
-    focus: primary,
+    focus: browse ? historyButton : primary,
   })
   opening = true
+  capture.focus.setAttribute('aria-busy', 'true')
   v.pause()
   closeMenu()
+  pickerHeight = browse || (scope === 'moment' && !intent.trim() && method !== 'av') ? 200 : 0
   overlay = document.createElement('div')
   overlay.id = 'interastra-view'
   overlay.style.cssText =
-    'position:fixed;z-index:2147483645;background:#0c1420;border-radius:13px;overflow:hidden;'
+    'position:fixed;z-index:2147483645;background:#13171e;border-radius:13px;overflow:hidden;outline:1px solid #878e9b42;'
   const inner = overlay.attachShadow({ mode: 'closed' })
-  const wait = button('Interastra · Back to ' + fmt(req.at), () => finish(true))
-  wait.style.cssText = 'color:white;border:0;background:none;font:14px Arial;margin:20px;cursor:pointer;'
+  const wait = button('Back to ' + fmt(req.at), () => finish(true))
+  wait.style.cssText =
+    'color:light-dark(#202632,#eef2ff);border:0;background:light-dark(#fff,#20242b);font:500 14px Roboto,Arial;text-align:left;padding:0 18px;height:48px;width:100%;cursor:pointer;'
   inner.append(wait)
+  overlay.style.opacity = '0'
+  overlay.style.pointerEvents = 'none'
   document.documentElement.append(overlay)
   place()
   try {
-    const r = await chrome.runtime.sendMessage({ op: 'begin', data: req, clickedAt })
+    const r = await chrome.runtime.sendMessage({
+      op: 'begin',
+      data: req,
+      clickedAt,
+      browse,
+      av: method === 'av',
+    })
     if (capture !== saved) return
     if (!r.nonce) throw Error()
     nonce = r.nonce
-    const frame = document.createElement('iframe')
+    const frame = (panelFrame = document.createElement('iframe'))
     frame.title = 'Interastra'
     frame.src = chrome.runtime.getURL('index.html') + '#' + nonce
-    frame.style.cssText = 'width:100%;height:100%;border:none;display:block;color-scheme:dark;'
+    frame.style.cssText = 'width:100%;height:100%;border:none;display:block;color-scheme:inherit;'
     inner.replaceChildren(frame)
-    frame.focus()
   } catch {
+    if (capture !== saved || !overlay) return
+    overlay.style.opacity = '1'
+    overlay.style.pointerEvents = 'auto'
+    capture.focus.removeAttribute('aria-busy')
+    pickerHeight = 48
+    place()
     wait.textContent = 'Refresh this page to reconnect · Back to ' + fmt(req.at)
+    wait.focus({ preventScroll: true })
   }
 }
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (sender.id !== chrome.runtime.id || !nonce || msg.nonce !== nonce) return
+  if (playback && msg.op === 'stopRead') {
+    playback.cancel()
+    reply({})
+    return
+  }
+  if (
+    playback &&
+    msg.op === 'readPlayer' &&
+    msg.id === id &&
+    saved?.id === id &&
+    saved.video === lesson()
+  ) {
+    const captured = saved
+    playback
+      .request(msg.step, () =>
+        saved === captured && captured.video === lesson() ? captured.video : undefined,
+      )
+      .then(reply, () => reply(null))
+    return true
+  }
+  if (
+    browserFrames &&
+    msg.op === 'frames' &&
+    msg.id === id &&
+    saved?.id === id &&
+    saved.video === lesson()
+  ) {
+    const original = saved
+    browserFrames
+      .capture(msg.job, msg.at, msg.whole, () =>
+        saved === original && original.video === lesson() ? original.video : undefined,
+      )
+      .then(reply, () => reply(null))
+    return true
+  }
+  if (browserFrames && msg.op === 'stopCapture') browserFrames.stop(msg.job)
+  if (msg.op === 'layout' && overlay) {
+    const expanding = pickerHeight > 0 && msg.height === 0
+    pickerHeight = msg.height
+    place()
+    overlay.style.opacity = '1'
+    overlay.style.pointerEvents = 'auto'
+    if (opening) {
+      opening = false
+      saved?.focus.removeAttribute('aria-busy')
+      panelFrame?.focus({ preventScroll: true })
+    }
+    if (expanding && panelFrame && !document.hidden) {
+      // The player and extension live in separate renderer processes. Flush
+      // the new frame geometry in the parent before acknowledging the move.
+      panelFrame.getBoundingClientRect()
+      requestAnimationFrame(() => reply({}))
+      return true
+    }
+  }
   if (msg.op === 'back') finish(true, msg.at)
+  if (msg.op === 'recount') void refreshCount()
   if (msg.op === 'ideas' && saved?.id === identity()) ideas = msg.items
   if (msg.op === 'expand') {
     focusMode = !focusMode
@@ -344,9 +576,14 @@ async function warm() {
   const valid = () => key === id && run === generation && identity() === key
   try {
     const pref = (await chrome.storage.local.get('prep-' + id))['prep-' + id]
-    if (!valid() || (pref !== 'prepare' && pref !== 'index')) return
+    if (!valid() || (pref !== 'prepare' && (__STANDALONE__ || pref !== 'index'))) return
     if (!lesson()) {
       prepared = ''
+      return
+    }
+    if (browserFrames) {
+      browserFrames.watch(() => (valid() && v === lesson() ? v : undefined))
+      setPreparation('Collecting frames as you watch')
       return
     }
     setPreparation('Checking the source…')
@@ -364,7 +601,9 @@ async function warm() {
         if (p.ideas?.length) ideas = p.ideas
         setPreparation(
           pref === 'prepare'
-            ? 'Media cached on this device'
+            ? __HOSTED__
+              ? 'Media cached on Oracle'
+              : 'Media cached on this device'
             : p.more
               ? p.end
                 ? 'Indexed through ' + fmt(p.end)
@@ -375,7 +614,16 @@ async function warm() {
     }
     warming = window.setTimeout(progress, 900)
   } catch {
-    if (valid()) setPreparation('Companion unavailable. Start Interastra and retry.')
+    if (valid())
+      setPreparation(
+        __STANDALONE__
+          ? 'Refresh this tab to restart preparation.'
+          : __DEMO__
+            ? 'Check your internet connection and retry.'
+            : __HOSTED__
+              ? 'Check your Tailscale connection.'
+              : 'Companion unavailable. Start Interastra and retry.',
+      )
   }
 }
 let scheduled = 0
@@ -393,6 +641,7 @@ function update() {
   }
   if (!id) return
   if (!lesson()) {
+    closeMenu()
     root?.remove()
     if (saved && saved.video !== video()) finish()
     return
@@ -414,6 +663,7 @@ function update() {
       row.insertBefore(root!, row.querySelector(':scope > yt-button-view-model') || row.firstChild)
   } else if (meta && root!.parentNode !== meta) meta.prepend(root!)
   root!.style.margin = root!.parentNode === meta ? '10px 0' : '0 8px'
+  positionMenu()
   void warm()
   place()
 }
@@ -448,16 +698,24 @@ document.addEventListener(
   'pointerdown',
   (e) => {
     if (!root?.contains(e.target as Node)) closeMenu()
+    if (e.isTrusted && pickerHeight && overlay && !overlay.contains(e.target as Node)) {
+      void rpc('dismiss', { nonce }).catch(() => {})
+      finish(!player()?.contains(e.target as Node))
+    }
   },
   true,
 )
 document.addEventListener(
   'keydown',
   (e) => {
-    if (e.key === 'Escape' && overlay && e.isTrusted) {
-      e.stopImmediatePropagation()
+    if (e.key !== 'Escape' || !e.isTrusted || e.isComposing || (!menu?.childNodes.length && !overlay))
+      return
+    e.preventDefault()
+    e.stopImmediatePropagation()
+    if (menu?.childNodes.length) closeMenu(true)
+    else {
+      void rpc('dismiss', { nonce }).catch(() => {})
       finish(true)
-      void rpc('leave')
     }
   },
   true,
@@ -480,5 +738,8 @@ window.addEventListener('pagehide', () => {
   stopProgress()
   ideas = []
   void rpc('leave').catch(() => {})
+})
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && !overlay) void refreshCount()
 })
 observe()

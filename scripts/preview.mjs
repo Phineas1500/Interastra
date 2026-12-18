@@ -25,20 +25,32 @@ export function target(input) {
 
 // This is a disposable browser, separate from personal Chrome. It never presses
 // the extension button. Only an explicit timestamp asks for a single pause/seek.
-export async function preview(input, size) {
+export async function preview(input, size, hosted = false) {
   const { url, id, at } = target(input)
-  const dir = resolve('dist/extension')
-  const online = await fetch(player, { signal: AbortSignal.timeout(2200), redirect: 'error' })
-    .then((r) => r.text())
-    .catch(() => '')
-  if (!online.includes('<title>Interastra</title>') || !existsSync(resolve(dir, 'manifest.json')))
-    throw new Error('Start Interastra with npm run dev in another terminal, then retry.')
+  const dir = resolve(hosted ? 'dist/oracle' : 'dist/extension')
+  if (hosted) {
+    if (!id || !existsSync(resolve(dir, 'manifest.json')))
+      throw Error('Prepare the private build and pass an authorized watch link.')
+    const { remote } = await import('./oracle-client.mjs')
+    await remote('connection')
+  } else {
+    const online = await fetch(player, { signal: AbortSignal.timeout(2200), redirect: 'error' })
+      .then((r) => r.text())
+      .catch(() => '')
+    if (!online.includes('<title>Interastra</title>') || !existsSync(resolve(dir, 'manifest.json')))
+      throw new Error('Start Interastra with npm run dev in another terminal, then retry.')
+  }
   const ctx = await chromium.launchPersistentContext('', {
     headless: false,
     channel: 'chromium',
+    colorScheme: null,
     viewport: size || null,
     ...(size ? { deviceScaleFactor: 2 } : {}),
-    args: ['--disable-extensions-except=' + dir, '--load-extension=' + dir],
+    args: [
+      '--disable-extensions-except=' + dir,
+      '--load-extension=' + dir,
+      ...(hosted ? ['--mute-audio', '--autoplay-policy=no-user-gesture-required'] : []),
+    ],
   })
   try {
     const page = ctx.pages()[0]
@@ -48,6 +60,16 @@ export async function preview(input, size) {
     if (id) {
       const button = page.locator('#interastra-button')
       await button.waitFor({ timeout: 90000 })
+      if (hosted) {
+        const stop = Date.now() + 80000
+        while (Date.now() < stop && (await page.locator('#movie_player.ad-showing').count())) {
+          const skip = page
+            .locator('button.ytp-skip-ad-button:visible,.ytp-ad-skip-button:visible')
+            .first()
+          if (await skip.isVisible()) await skip.click({ timeout: 800 }).catch(() => {})
+          await page.waitForTimeout(420)
+        }
+      }
       if (at !== undefined) {
         await page.waitForFunction(
           ({ id, at }) => {
@@ -89,8 +111,8 @@ export async function preview(input, size) {
 }
 
 if (import.meta.main) {
-  const input = process.argv.slice(2).find((a) => a !== '--check')
-  const { ctx, at } = await preview(input)
+  const input = process.argv.slice(2).find((a) => !a.startsWith('--'))
+  const { ctx, at } = await preview(input, undefined, process.argv.includes('--hosted'))
   console.log(
     'Interastra is ready in a temporary Chrome profile.' +
       (at !== undefined ? ' Paused at ' + at + 's.' : ''),

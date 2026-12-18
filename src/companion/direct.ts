@@ -5,7 +5,9 @@ import { join } from 'node:path'
 import { createWriteStream, renameSync } from 'node:fs'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import { Problem, cache, digest, temp, clean, settings } from './process.ts'
+import { Problem, temp, clean, settings } from './process.ts'
+import { allowedUrl, directTarget } from './direct-target.ts'
+export { allowedUrl } from './direct-target.ts'
 import { maxBytes, probe, freshFile } from './media.ts'
 
 // Only addresses returned by the configured DNS name are dialled. Do not follow
@@ -25,21 +27,6 @@ export function publicIPv4(address: string) {
     (a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) ||
     (a === 203 && b === 0 && c === 113)
   )
-}
-export function allowedUrl(url: string, hosts: string[]) {
-  const u = new URL(url)
-  if (
-    u.protocol !== 'https:' ||
-    u.port ||
-    u.username ||
-    u.password ||
-    isIP(u.hostname) ||
-    !hosts.includes(u.hostname) ||
-    u.hostname.endsWith('.') ||
-    !u.hostname.includes('.')
-  )
-    throw new Problem('Source host is not allowed.')
-  return u
 }
 async function fetchMedia(url: string, path: string, signal: AbortSignal, depth = 0): Promise<void> {
   if (depth > 3) throw new Problem('Too many redirects.')
@@ -90,8 +77,7 @@ async function fetchMedia(url: string, path: string, signal: AbortSignal, depth 
   )
 }
 export async function direct(url: string, fresh: boolean, signal: AbortSignal) {
-  const target = join(cache, 'direct-' + digest(url))
-  allowedUrl(url, settings.hosts || [])
+  const target = directTarget(url)
   if (!fresh && freshFile(target)) return target
   const dir = temp(),
     file = join(dir, 'video')

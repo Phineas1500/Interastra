@@ -1,0 +1,246 @@
+.scenePicker {
+  inset: auto 12px 12px auto;
+  width: min(384px, 100vw - 24px);
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  border: 1px solid var(--line);
+  margin: 0;
+  color: inherit;
+  border-radius: 13px;
+  box-shadow:
+    0 10px 40px #0004,
+    0 1px 6px #0002;
+}
+.scenePicker::backdrop {
+  background: #080d1726;
+}
+#app.picking,
+.scenePicker.picking {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  background: var(--paper);
+}
+.savedPicker {
+  margin-top: auto;
+  flex: none;
+  padding: 14px 17px 15px;
+  background: var(--paper);
+  font-size: 14px;
+}
+.savedPicker .savedHeading,
+.savedActions,
+.savedMeta,
+.savedPages {
+  display: flex;
+  align-items: center;
+}
+.savedHeading {
+  color: var(--label);
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.savedHeading > svg {
+  color: var(--accent);
+  width: 17px;
+  height: 17px;
+}
+.savedHeading h2 {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  font:
+    610 14px/1.4 Hanken,
+    Arial,
+    sans-serif;
+}
+.savedHeading button {
+  padding: 6px;
+  margin: -3px;
+}
+.savedHeading button:last-child {
+  margin-right: -6px;
+}
+.savedHeading button:focus-visible {
+  outline-offset: 0;
+}
+.savedRow {
+  display: grid;
+  grid-template-columns: 95px minmax(0, 1fr);
+  align-items: center;
+  gap: 13px;
+}
+.savedImage {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16/9;
+  min-width: 0;
+  border-radius: 7px;
+  background: var(--stage);
+}
+.savedText {
+  min-width: 0;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.savedText strong {
+  display: block;
+  font: 565 17px/1.16 var(--display);
+  letter-spacing: -0.018em;
+  text-wrap: balance;
+}
+.savedText small {
+  white-space: pre-line;
+  line-height: 1.35;
+  font-size: 13px;
+  font-weight: 460;
+  display: block;
+  margin-top: 5px;
+}
+.currentVersion {
+  margin-left: 8px;
+  letter-spacing: normal;
+  color: var(--deep);
+  font:
+    590 12px Hanken,
+    Arial,
+    sans-serif;
+}
+.savedGroup .savedImage {
+  box-shadow:
+    0 2px var(--paper),
+    0 4px var(--edge);
+}
+.savedGroup .savedText small {
+  color: var(--deep);
+  font-weight: 550;
+}
+.savedActions {
+  gap: 9px;
+  margin-top: 17px;
+}
+.savedActions button {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 6px;
+  font-size: 14px;
+  line-height: 19px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.savedActions .primary:focus-visible {
+  outline-offset: 2px;
+}
+.conceptActions .saveCreate {
+  flex-grow: 1.35;
+}
+.savedActions svg {
+  width: 16px;
+  height: 16px;
+}
+.saveCreate {
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+.savedMeta {
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-top: 13px;
+}
+.savedMeta button {
+  color: var(--deep);
+  padding: 4px 3px;
+  margin: -4px -3px;
+  font-size: 12.5px;
+  gap: 2px;
+}
+.savedMeta svg {
+  height: 13px;
+  width: 13px;
+}
+.savedMeta small {
+  font-size: 12px;
+  font-weight: 460;
+}
+.savedLink {
+  grid-template-columns: 84px minmax(0, 1fr) 16px;
+  margin: 0 -9px;
+  padding: 10px 9px;
+  gap: 12px;
+  width: calc(100% + 18px);
+}
+.savedLink .savedText strong {
+  font-size: 16px;
+}
+.savedLink > svg {
+  color: var(--secondary);
+}
+.savedPicker p {
+  margin: 8px 0 14px;
+  line-height: 1.45;
+  color: var(--label);
+}
+.savedPicker .savedFoot {
+  color: var(--secondary);
+  font-size: 13px;
+  border-top: 1px solid var(--line);
+  margin: 7px 0 0;
+  padding-top: 12px;
+}
+.savedPages {
+  justify-content: space-between;
+  color: var(--secondary);
+  font-size: 13px;
+}
+@media (max-width: 370px) {
+  .savedPicker {
+    padding: 12px 14px;
+  }
+  .savedActions button {
+    font-size: 13px;
+  }
+  .savedActions svg {
+    display: none;
+  }
+  .savedRow {
+    grid-template-columns: 79px minmax(0, 1fr);
+    gap: 8px;
+  }
+  .savedLink {
+    grid-template-columns: 74px minmax(0, 1fr) 12px;
+  }
+  .savedText strong,
+  .savedLink .savedText strong {
+    font-size: 15.5px;
+  }
+  .savedText small {
+    font-size: 12px;
+  }
+}
+@media (max-width: 335px) {
+  .conceptActions {
+    flex-direction: column;
+  }
+  .conceptActions button {
+    width: 100%;
+  }
+}
+@media (max-width: 290px) {
+  .savedActions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .savedRow {
+    grid-template-columns: 1fr;
+  }
+  .savedImage,
+  .savedRow > svg {
+    display: none;
+  }
+}

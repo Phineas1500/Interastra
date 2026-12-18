@@ -1,0 +1,204 @@
+body:not(.embedded) #app:has(.welcome) {
+  max-width: 1160px;
+}
+.welcome {
+  font:
+    15px/1.45 Hanken,
+    Arial,
+    sans-serif;
+  display: grid;
+  grid-template-columns: minmax(300px, 410px) minmax(0, 1.28fr);
+  align-items: center;
+  gap: clamp(42px, 7.5vw, 109px);
+  width: min(100%, 1090px);
+  margin: clamp(14px, 6vh, 85px) auto 40px;
+}
+.welcome .accountPage,
+.welcome .accountPage:has(.profileList, .pausePlan) {
+  margin: 0;
+}
+.welcome .accountIntro {
+  margin-bottom: 16px;
+}
+.welcome .accountIntro h1 {
+  font-size: clamp(36px, 3.3vw, 44px);
+  letter-spacing: -0.052em;
+}
+.welcome .accountText {
+  line-height: 1.46;
+  text-wrap: pretty;
+}
+.welcome:has(.profileList) {
+  margin-top: 18px;
+}
+.welcome .profileList {
+  margin-bottom: 20px;
+}
+.devicePreference {
+  padding: 12px 0 16px;
+  border-block: 1px solid var(--line);
+}
+.deviceSwitch {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  align-items: center;
+  position: relative;
+  background: transparent;
+  font-size: 15px;
+  padding: 3px 0;
+  margin-bottom: 3px;
+}
+.deviceSwitch::before,
+.deviceSwitch::after {
+  content: '';
+  border-radius: 999px;
+}
+.deviceSwitch::before {
+  background: var(--secondary);
+  width: 36px;
+  height: 21px;
+  order: 1;
+}
+.deviceSwitch::after {
+  position: absolute;
+  right: 18px;
+  width: 15px;
+  height: 15px;
+  background: var(--paper);
+}
+.deviceSwitch[aria-checked='true']::before {
+  background: var(--brand);
+}
+.deviceSwitch[aria-checked='true']::after {
+  right: 3px;
+  background: white;
+}
+.deviceSwitch:hover {
+  color: var(--deep);
+}
+.resumeDevice {
+  margin: 18px 0 10px;
+  height: 44px;
+  width: 100%;
+  font-size: 15px;
+}
+.goLesson {
+  height: 44px;
+  width: 100%;
+  font-size: 15px;
+}
+.browserPrivacy summary {
+  cursor: pointer;
+  font-weight: 590;
+  color: var(--label);
+  width: fit-content;
+}
+.browserPrivacy p {
+  margin: 10px 0;
+}
+.miniLesson {
+  margin: 0;
+  min-width: 0;
+}
+.demoBoard {
+  --accent: #94b6ff;
+  --bar: #95baff;
+  --track: #454d5e;
+  padding: clamp(16px, 2.2vw, 26px);
+  background: var(--stage);
+  color: #f3f6ff;
+  border: 1px solid light-dark(#151923, #353b46);
+  border-radius: 18px;
+}
+.miniTitle,
+.miniAngle,
+.miniPresets {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.miniTitle span {
+  color: #c3c9d6;
+}
+.miniTitle strong {
+  font: 560 23px/1.15 var(--display);
+  letter-spacing: -0.7px;
+  color: #ffeb75;
+}
+.miniLesson canvas {
+  display: block;
+  width: 100%;
+  height: clamp(270px, min(43vh, 30vw), 425px);
+  margin: 13px 0 16px;
+}
+.miniAngle {
+  font-weight: 600;
+  padding: 14px 0 18px;
+  border-top: 1px solid #ffffff24;
+}
+.miniAngle input {
+  flex: 1;
+  min-width: 0;
+}
+.miniAngle output {
+  width: 37px;
+  text-align: right;
+}
+.miniPresets {
+  gap: 7px;
+}
+.miniPresets button {
+  flex: 1;
+  border: 1px solid #3c4556;
+  font-size: 13px;
+  background: #1d222d;
+  padding: 8px 5px;
+}
+.miniPresets button:hover {
+  background: #2b3342;
+}
+.miniPresets button[aria-pressed='true'] {
+  background: #e8efff;
+  color: #233e95;
+  border-color: #d3e0ff;
+}
+.miniLesson figcaption {
+  margin: 12px 0 0;
+  text-align: center;
+  color: var(--secondary);
+  font-size: 14px;
+}
+@media (max-width: 1000px) {
+  .welcome {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr);
+    gap: 32px;
+  }
+  .miniPresets {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 780px) {
+  .welcome {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 34px;
+    margin: 24px auto 16px;
+    max-width: 464px;
+  }
+  .miniLesson {
+    width: 100%;
+  }
+  .miniLesson canvas {
+    height: min(75vw, 314px);
+  }
+  .welcome .accountIntro h1 {
+    font-size: clamp(29px, 8vw, 37px);
+  }
+  .miniTitle strong {
+    font-size: 20px;
+  }
+}

@@ -10,14 +10,17 @@ import { resolve } from 'node:path'
 const input = process.argv[2]
 const { id, at } = target(input)
 assert.ok(id && at !== undefined, 'Give a timestamped watch URL with a prepared orbit experiment.')
-const scene = sceneHit({ id, at, duration: 0, intent: '', scope: 'moment' })
+const hosted = process.argv.includes('--hosted')
+const scene = hosted
+  ? (await (await import('./oracle-client.mjs')).remote('saved', { op: 'offer', id, at })).result
+  : sceneHit({ id, at, duration: 0, intent: '', scope: 'moment' })
 assert.ok(
   scene?.scene?.kind === 'orbit' && scene.scene.layers.includes('areas'),
   'Prepare an orbit with equal areas first.',
 )
 const check = process.argv.includes('--check')
 const size = { width: 1440, height: 880 }
-const { ctx, page: p } = await preview(input, size)
+const { ctx, page: p } = await preview(input, size, hosted)
 const delay = (ms) => p.waitForTimeout(ms)
 const shot = (tag) => p.screenshot({ scale: 'css', path: 'docs/screenshots/' + tag + '.png' })
 const raw = resolve('.interastra/recordings/watch.webm')
@@ -96,15 +99,44 @@ try {
   assert.notEqual(initial[0], initial[1])
   console.log('Initial distances', initial)
   const btn = (name) => panel.getByRole('button', { name, exact: true })
+  await panel.evaluate(() => document.fonts.ready)
   await shot('youtube-' + at)
+  await point(btn('Compare'))
+  const divider = panel.getByRole('slider', { name: 'Reveal original lesson frame' })
+  await panel.locator('.comparison img').evaluate((im) => im.decode())
+  await point(divider, false)
+  const bounds = await divider.boundingBox()
+  await shot('youtube-' + at + '-comparison')
+  for (let pass = 0; pass < (check ? 3 : 1); pass++) {
+    await divider.hover({ position: { x: x - bounds.x, y: y - bounds.y } })
+    await p.mouse.down()
+    await panel.locator('.comparison.dragging').waitFor({ timeout: 1800 })
+    for (const part of [0.68, 0.29]) {
+      await move(bounds.x + bounds.width * part, bounds.y + bounds.height / 2, 18)
+      await panel.waitForFunction(
+        (target) => Math.abs(document.querySelector('.comparison input').valueAsNumber - target) <= 1,
+        100 * part,
+        { timeout: 1800 },
+      )
+      if (!check) await delay(140)
+    }
+    await p.mouse.up()
+    await panel.locator('.comparison.dragging').waitFor({ state: 'detached', timeout: 1800 })
+    console.log('Comparison drag passed', pass + 1)
+  }
+  const finalSplit = Number(await divider.inputValue())
+  assert.ok(Math.abs(finalSplit - 29) <= 2, 'Unexpected divider position ' + finalSplit)
+  await divider.press('Escape')
+  assert.equal(await btn('Compare').getAttribute('aria-pressed'), 'false')
+  console.log('Compared lesson frame and experiment')
   await point(panel.locator('.lengths'), false, 0.6)
-  if (!check) await delay(1750)
+  if (!check) await delay(950)
   await point(btn('Circular'))
   const changed = await distances.allInnerTexts()
   assert.ok(changed[0] && changed[0] === changed[1])
   console.log('Circular distances', changed)
   await point(panel.locator('.lengths'), false, 0.62)
-  if (!check) await delay(1450)
+  if (!check) await delay(1150)
   const pad = await panel.locator('.model').boundingBox()
   const mx = pad.x + pad.width * 0.46,
     my = pad.y + pad.height * 0.5
@@ -144,7 +176,7 @@ try {
   console.log('Restored exact time and rate', at, rate)
   if (!check) {
     await p.screencast.stop()
-    const out = resolve('docs/Interastra-YouTube.mp4')
+    const out = resolve(hosted ? 'docs/Interastra-Oracle.mp4' : 'docs/Interastra-YouTube.mp4')
     execFileSync('ffmpeg', [
       '-v',
       'error',

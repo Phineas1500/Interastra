@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Interastra · Private server</title>
+    <link rel="icon" href="logo.svg" />
+    <link rel="stylesheet" href="server.css" />
+  </head>
+  <body>
+    <main>
+      <header><img src="logo.svg" alt="" width="28" height="28" />Interastra</header>
+      <h1>Private server</h1>
+      <p id="state" role="status">Checking the connection…</p>
+      <dl>
+        <div>
+          <dt>Model</dt>
+          <dd>GPT-6.3 Astra</dd>
+        </div>
+        <div>
+          <dt>Video analysis</dt>
+          <dd>Adaptive video &amp; audio</dd>
+        </div>
+        <div>
+          <dt>API requests today</dt>
+          <dd id="usage">—</dd>
+        </div>
+      </dl>
+      <p>
+        New experiments and edits use the server owner’s OpenAI API credits. The daily request count
+        resets at midnight UTC. Reopening a saved experiment uses no model credits.
+      </p>
+      <p>
+        Use only lessons you have permission to analyze. Oracle caches authorized downloads for up to
+        seven days. Uploads to OpenAI expire after one hour.
+      </p>
+      <p>
+        When a download is unavailable, Astra can request frames and sound from the open lesson.
+        Interastra briefly seeks through muted playback, then restores your place. Background preparation
+        is off by default.
+      </p>
+      <footer>
+        <a href="https://www.youtube.com/" rel="noreferrer">Open YouTube ↗</a
+        ><button id="refresh">Check again</button>
+      </footer>
+    </main>
+    <script src="server.js"></script>
+  </body>
+</html>

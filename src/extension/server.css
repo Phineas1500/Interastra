@@ -1,0 +1,108 @@
+@font-face {
+  font-family: 'Hanken Grotesk Variable';
+  font-weight: 100 900;
+  src: url('@fontsource-variable/hanken-grotesk/files/hanken-grotesk-latin-wght-normal.woff2')
+    format('woff2');
+}
+@font-face {
+  font-family: 'Funnel Display Variable';
+  font-weight: 300 800;
+  src: url('@fontsource-variable/funnel-display/files/funnel-display-latin-wght-normal.woff2')
+    format('woff2');
+}
+:root {
+  font:
+    16px/1.48 'Hanken Grotesk Variable',
+    sans-serif;
+  color: #171c27;
+  background: #fafbfc;
+}
+main {
+  margin: 8vh auto;
+  width: min(540px, 90vw);
+}
+header,
+h1 {
+  font-family: 'Funnel Display Variable', sans-serif;
+  letter-spacing: -0.04em;
+}
+header,
+footer,
+dl div,
+#state {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+header {
+  font-size: 22px;
+  font-weight: 620;
+}
+h1 {
+  margin: 52px 0 2px;
+  font-size: 36px;
+  font-weight: 590;
+}
+p {
+  color: #525e73;
+  margin: 0 0 12px;
+}
+#state {
+  gap: 8px;
+  font-weight: 550;
+}
+#state:before {
+  content: '';
+  border-radius: 50%;
+  width: 9px;
+  height: 9px;
+  background: #98a1b3;
+}
+#state[data-state='online']:before {
+  background: #138765;
+}
+#state[data-state='offline']:before,
+#state[data-state='paused']:before {
+  background: #bd7118;
+}
+dl {
+  margin: 29px 0 25px;
+  border-top: 1px solid #dce0e6;
+}
+dl div {
+  justify-content: space-between;
+  padding: 14px 0;
+  border-bottom: 1px solid #dce0e6;
+}
+dt {
+  color: #525e73;
+}
+dd {
+  font-weight: 620;
+  text-align: right;
+  margin: 0;
+}
+footer {
+  margin-top: 30px;
+  gap: 12px;
+}
+a,
+button {
+  color: #263249;
+  text-decoration: none;
+  font: inherit;
+  border-radius: 9px;
+  padding: 10px 17px;
+  border: 0;
+  background: #edf0f5;
+  font-weight: 620;
+  cursor: pointer;
+}
+a {
+  color: white;
+  background: #2e53d5;
+}
+a:hover,
+button:hover {
+  filter: brightness(0.92);
+}

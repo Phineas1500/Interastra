@@ -1,0 +1,222 @@
+.accountPage {
+  width: min(100%, 448px);
+  margin: clamp(18px, 7vh, 96px) auto 56px;
+  line-height: 1.5;
+}
+.accountPage:has(.profileList, .pausePlan) {
+  margin-top: clamp(10px, 2vh, 34px);
+}
+.accountIntro {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+.accountIntro .plate {
+  width: 103px;
+  margin-left: -10px;
+  background: transparent;
+  aspect-ratio: auto;
+}
+@media (prefers-color-scheme: dark) {
+  .accountIntro .plate {
+    background: #ffe1c5;
+    margin-left: 0;
+  }
+}
+.accountPage h1 {
+  font: 580 clamp(29px, 5vw, 38px)/1.1 var(--display);
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+.accountPage h2,
+.planWelcome h2 {
+  font: 570 20px/1.2 var(--display);
+  letter-spacing: -0.025em;
+}
+.accountText,
+.planWelcome p {
+  font-size: 17px;
+  color: var(--label);
+}
+.accountPage .continueChat {
+  color-scheme: light;
+  width: 100%;
+  height: 48px;
+  background: white;
+  color: #111;
+  border: 1px solid #aeb4bf;
+  border-radius: 24px;
+  gap: 10px;
+  font:
+    550 16px/1 Hanken,
+    sans-serif;
+  margin: 25px 0 12px;
+}
+.accountPage .continueChat:hover {
+  border-color: #161b25;
+  background: #fafafa;
+}
+.accountPage h2 + .continueChat {
+  margin-top: 14px;
+}
+.accountHint,
+.accountInfo {
+  color: var(--secondary);
+  font-size: 14px;
+}
+.accountPage .goLesson + .accountHint {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.accountInfo {
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+  margin-top: 24px;
+  display: grid;
+  gap: 10px;
+}
+.accountInfo button {
+  color: var(--deep);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  padding: 0;
+  display: inline;
+}
+.activePlan,
+.profile,
+.profileButtons,
+.planWelcome[open] {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.activePlan {
+  gap: 6px;
+  margin: 16px 0;
+  color: var(--deep);
+  font-weight: 620;
+}
+.activePlan svg {
+  stroke-width: 2;
+  width: 17px;
+}
+.usageLink {
+  font-size: 14px;
+  padding: 6px 2px;
+  color: var(--deep);
+  flex-direction: row-reverse;
+  gap: 4px;
+}
+.usageLink svg {
+  width: 15px;
+}
+.activePlan .usageLink {
+  margin-left: auto;
+}
+.profileList {
+  margin: 18px 0 28px;
+}
+.profile {
+  border-top: 1px solid var(--line);
+  gap: 10px;
+  padding: 15px 0;
+}
+.profile:last-child {
+  border-bottom: 1px solid var(--line);
+}
+.profileName {
+  flex: 1 1 175px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.profileName small {
+  display: block;
+  font-size: 13px;
+}
+.profile[aria-current='true'] small {
+  color: var(--deep);
+}
+.profileButtons {
+  gap: 7px;
+}
+.profileButtons button {
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  padding: 6px 10px;
+  color: var(--label);
+}
+.profileButtons button.primary {
+  background: var(--brand);
+  color: white;
+}
+.profileButtons button:hover {
+  border-color: var(--accent);
+}
+.profileButtons button:not(.primary):hover {
+  color: var(--accent);
+}
+.accountNotice:empty {
+  display: none;
+}
+.accountNotice,
+.pausePlan {
+  margin: 12px 0 20px;
+  background: var(--wash);
+  border-left: 3px solid var(--accent);
+  padding: 12px 16px;
+  color: var(--label);
+}
+.pausePlan strong {
+  color: var(--ink);
+}
+.pausePlan p {
+  margin: 4px 0 8px;
+}
+.pausePlan .usageLink {
+  background: var(--brand);
+  color: white;
+  padding: 7px 10px;
+}
+.planWelcome {
+  color: var(--ink);
+  width: min(420px, 100% - 32px);
+  border: none;
+  border-radius: 16px;
+  padding: 28px;
+  gap: 16px;
+  background: var(--paper);
+  justify-content: space-between;
+}
+.planWelcome h2 {
+  font-size: 25px;
+}
+.planWelcome::backdrop {
+  background: #090e1b7a;
+}
+@media (max-height: 630px) {
+  .accountIntro .plate {
+    display: none;
+  }
+}
+@media (max-width: 400px) {
+  .accountPage {
+    margin-top: 12px;
+  }
+  .accountText {
+    font-size: 16px;
+  }
+  .accountInfo button {
+    white-space: normal;
+    text-align: left;
+  }
+  .profileName {
+    flex-basis: 148px;
+  }
+  .activePlan {
+    font-size: 14px;
+  }
+}

@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import type { Status, RequestData } from '../core/schema.ts'
-import { digest, Problem, Paused } from './process.ts'
+import { digest, hosted, Problem, Paused } from './process.ts'
 import { pipeline, sceneHit, nearbyHit } from './pipeline.ts'
+import { visitor, forVisitor } from '../hosted/library.ts'
 type Work = {
   key: string
+  owner?: string
   req: RequestData
   controller: AbortController
   priority: number
@@ -24,16 +26,21 @@ export class Scheduler {
   start(req: RequestData) {
     const hit = this.execute === pipeline ? sceneHit(req) : undefined
     if (hit) return { job: randomUUID(), state: 'done', stage: 'Ready', result: hit }
+    const owner = visitor()
     const background = req.scope === 'prepare' || req.scope === 'index',
-      key = digest(req)
+      key = digest([owner, req])
     let w = this.all.get(key)
     if (!w || w.status.state !== 'working' || w.controller.signal.aborted) {
       w = {
         key,
+        owner,
         req,
         controller: new AbortController(),
         priority: background ? 1 : 0,
-        status: { state: 'working', stage: 'Waiting for the companion' },
+        status: {
+          state: 'working',
+          stage: hosted ? 'Waiting for the server' : 'Waiting for the companion',
+        },
         running: false,
         leases: new Map(),
       }
@@ -44,6 +51,7 @@ export class Scheduler {
         !this.comparing &&
         req.scope === 'moment' &&
         !req.fresh &&
+        !req.exact &&
         !req.intent &&
         !req.selected
       )
@@ -103,14 +111,17 @@ export class Scheduler {
     if (!w) return
     this.active = w
     w.running = true
-    this.execute(
-      w.req,
-      w.controller.signal,
-      (stage) => {
-        w.status.stage = stage
-      },
-      () => [...this.all.values()].some((x) => !x.running && x.priority < w.priority),
-      w.checkedFrames,
+    // pump() can be called from another installation's completion callback.
+    forVisitor(w.owner, () =>
+      this.execute(
+        w.req,
+        w.controller.signal,
+        (stage) => {
+          w.status.stage = stage
+        },
+        () => [...this.all.values()].some((x) => !x.running && x.priority < w.priority),
+        w.checkedFrames,
+      ),
     )
       .then((result) => {
         w.status = { state: 'done', stage: 'Ready', result }
@@ -118,10 +129,13 @@ export class Scheduler {
       .catch((e) => {
         w.status = {
           state: e instanceof Paused ? 'paused' : 'error',
+          ...(e instanceof Problem && e.action ? { action: e.action } : {}),
           stage:
             e instanceof Problem
               ? e.message
-              : 'This experiment could not be built. Try another time or check the local setup.',
+              : hosted
+                ? 'This experiment could not be built. Check the server or try a nearby moment.'
+                : 'This experiment could not be built. Try another time or check the local setup.',
         }
       })
       .finally(() => {

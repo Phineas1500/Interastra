@@ -10,10 +10,32 @@ import {
   transform,
   rad,
   rotation,
+  traceTurns,
+  waveBasis,
   projectedRatio,
 } from '../src/core/math.ts'
 const near = (a: number, b: number, eps = 1e-8) =>
   assert.ok(Math.abs(a - b) < eps, 'Expected ' + b + ' got ' + a)
+test('wave basis is explicit and legacy scenes retain their original sine phase', () => {
+  near(waveBasis([])(0), 0)
+  near(waveBasis(['sine'])(Math.PI / 2), 1)
+  near(waveBasis(['cosine'])(0), 1)
+  near(waveBasis(['cosine'])(Math.PI / 2), 0)
+  near(waveBasis(['unrelated lesson text'])(0), 0)
+})
+test('Fourier traces span the joint period of all signed components when bounded', () => {
+  assert.equal(traceTurns([1, -3, 0]), 1)
+  assert.equal(traceTurns([1, 0.5, 90]), 2)
+  const terms = [0.4, -1.5, 30, 0.1, 2 / 3, -45]
+  const turns = traceTurns(terms)
+  assert.equal(turns, 6)
+  for (const f of [-2, 1, 2.5]) {
+    const first = rotation(0.14, f, 1.8, terms).at(-1)!
+    const last = rotation(0.14 + turns / Math.abs(f), f, 1.8, terms).at(-1)!
+    first.forEach((v, i) => near(v, last[i]))
+  }
+  assert.equal(traceTurns([1, Math.SQRT2, 90]), 1)
+})
 test('cone points lie on both surfaces within the finite cone, and plot is isometric', () => {
   for (const h of [0.25, 0.65, 1.15]) {
     for (const tilt of [0, 0.001, 32, 44.999999, 45, 45.00001, 50, 67, 80]) {

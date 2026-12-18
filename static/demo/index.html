@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>Interastra for Chrome</title>
+    <link rel="icon" href="/logo.svg" />
+    <link rel="stylesheet" href="/install.css" />
+    <script src="/install.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <span class="brand"><img src="/logo.svg" width="33" height="33" alt="" />Interastra</span
+      ><span class="device">Chrome for desktop</span>
+    </header>
+    <main>
+      <section class="intro">
+        <h1>Turn a lesson into an experiment.</h1>
+        <p class="lead">
+          Pause a YouTube video, choose <strong>Make interactive</strong> and try changing what you see.
+        </p>
+        <div class="actions">
+          <button class="primary" id="download" disabled>
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.8"
+              width="20"
+              height="20"
+              aria-hidden="true"
+            >
+              <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" /></svg
+            ><span>Download for Chrome</span>
+          </button>
+          <span class="detail">ZIP · No account needed</span>
+        </div>
+        <p class="status" id="notice" role="status"></p>
+        <ol class="steps">
+          <li>Unzip <strong>Interastra.zip</strong> and keep the folder.</li>
+          <li>
+            Open
+            <button type="button" class="copy" id="copy" aria-label="Copy chrome://extensions">
+              <code>chrome://extensions</code
+              ><svg
+                width="15"
+                height="15"
+                viewBox="0 0 16 16"
+                aria-hidden="true"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.4"
+              >
+                <rect width="8" height="9" x="5.5" y="5" rx="1.7" />
+                <path d="M3.5 11H3a1.5 1.5 0 0 1-1.5-1.5V3.4A1.5 1.5 0 0 1 3 2h5a1.5 1.5 0 0 1 1.5 1.5" />
+              </svg>
+            </button>
+            in Chrome. Turn on <strong>Developer mode</strong>.
+          </li>
+          <li>
+            Choose <strong>Load unpacked</strong> and select the folder that contains
+            <strong>manifest.json</strong>.
+          </li>
+        </ol>
+      </section>
+      <section class="sample" aria-label="Interactive preview"></section>
+    </main>
+    <footer>
+      <details>
+        <summary>What does Interastra share?</summary>
+        <p>
+          Use lessons you have permission to analyze. When you request an experiment, our server sends the
+          lesson video or selected frames and sound to OpenAI. If needed, Interastra reads muted playback
+          from the open tab, then restores your place. Keep the lesson tab visible. It does not access
+          your microphone.
+        </p>
+        <p>
+          Background preparation is off by default. The server caches media and experiments for up to
+          seven days. An installation identifier keeps your saved scenes separate. New requests use the
+          host’s limited demo credits. You can remove the extension at any time.
+        </p>
+      </details>
+      <span>Powered by GPT-6.3 Astra</span>
+    </footer>
+  </body>
+</html>

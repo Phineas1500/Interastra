@@ -1,8 +1,8 @@
 import { join } from 'node:path'
 import { randomBytes, generateKeyPairSync, createHash } from 'node:crypto'
 import { read, root, save } from './process.ts'
-const file = join(root, 'pair.json')
-export function identity() {
+export function identity(base = root) {
+  const file = join(base, 'pair.json')
   let pair = read<{ token: string; key: string }>(file)
   if (!pair) {
     const { publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })

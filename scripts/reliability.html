@@ -1,0 +1,628 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Interastra · Chrome review</title>
+    <style>
+      @font-face {
+        font-family: Hanken;
+        src: url(../../../dist/demo/hanken-grotesk-latin-wght-normal.woff2);
+      }
+      @font-face {
+        font-family: Funnel;
+        src: url(../../../dist/demo/funnel-display-latin-wght-normal.woff2);
+      }
+      :root {
+        --ink: #172135;
+        --blue: #264ccd;
+        --light: #e3e8ef;
+        --quiet: #56647a;
+        --orange: #974718;
+        --paper: #fff;
+        color: var(--ink);
+        background: var(--paper);
+        font:
+          16px/1.45 Hanken,
+          system-ui,
+          sans-serif;
+        font-variant-numeric: tabular-nums;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body,
+      h1,
+      h2,
+      p {
+        margin: 0;
+      }
+      body:has(dialog[open]) {
+        overflow: hidden;
+      }
+      main {
+        width: min(1380px, 93%);
+        margin: auto;
+        padding: 0 0 56px;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding-block: 22px;
+        border-bottom: 1px solid var(--light);
+        color: var(--quiet);
+      }
+      header strong {
+        font:
+          650 23px Funnel,
+          sans-serif;
+        letter-spacing: -0.7px;
+        color: var(--ink);
+      }
+      header time {
+        margin-left: auto;
+        font-size: 0.92rem;
+      }
+      .intro {
+        padding: 38px 0 26px;
+      }
+      h1,
+      h2 {
+        font-family: Funnel, sans-serif;
+        letter-spacing: -0.035em;
+        line-height: 1.12;
+      }
+      h1 {
+        font-weight: 650;
+        font-size: clamp(2.15rem, 3.8vw, 3.8rem);
+      }
+      .intro p {
+        margin-top: 14px;
+        max-width: 77ch;
+        color: var(--quiet);
+        font-size: 1.07rem;
+      }
+      button,
+      a {
+        font: inherit;
+        color: inherit;
+      }
+      a {
+        color: var(--blue);
+        text-underline-offset: 3px;
+      }
+      button {
+        background: none;
+        border: 0;
+        padding: 0;
+        cursor: pointer;
+      }
+      button:focus-visible,
+      a:focus-visible {
+        outline: 3px solid var(--blue);
+        outline-offset: 4px;
+      }
+      nav,
+      .views {
+        display: flex;
+        gap: 22px;
+        align-items: center;
+        flex-wrap: wrap;
+        row-gap: 0;
+      }
+      nav {
+        position: sticky;
+        top: 0;
+        background: white;
+        z-index: 2;
+        border-bottom: 1px solid var(--light);
+      }
+      nav button,
+      .views button {
+        font-weight: 600;
+        padding: 11px 0 9px;
+        color: var(--quiet);
+        border-bottom: 3px solid transparent;
+      }
+      button[aria-pressed='true'] {
+        border-color: currentColor;
+        color: var(--blue);
+      }
+      button:hover {
+        color: var(--blue);
+      }
+      nav span {
+        margin-left: auto;
+        color: var(--quiet);
+        font-size: 0.92rem;
+      }
+      section {
+        margin-top: 32px;
+      }
+      .lesson {
+        display: flex;
+        align-items: baseline;
+        gap: 14px;
+        margin-bottom: 14px;
+      }
+      h2 {
+        font-weight: 620;
+        font-size: clamp(1.22rem, 2vw, 1.54rem);
+      }
+      .host {
+        flex-shrink: 0;
+        color: var(--quiet);
+        font-size: 14px;
+      }
+      .sheet {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 22px;
+      }
+      .shot {
+        min-width: 0;
+        text-align: left;
+        align-self: start;
+        border-radius: 6px;
+      }
+      .shot img {
+        display: block;
+        object-fit: contain;
+        width: 100%;
+        aspect-ratio: 16/9;
+        border-radius: 6px;
+        outline: 1px solid var(--light);
+      }
+      .shot:hover img {
+        outline: 2px solid var(--blue);
+      }
+      .caption {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+        margin: 10px 0 2px;
+        color: var(--quiet);
+        font-size: 0.9rem;
+      }
+      .caption b {
+        font-weight: 650;
+        color: var(--ink);
+      }
+      .caption .miss {
+        color: var(--orange);
+      }
+      .shot strong {
+        font-size: 1.04rem;
+        font-weight: 600;
+      }
+      footer {
+        margin-top: 36px;
+        padding: 24px 0;
+        border-top: 1px solid var(--light);
+        color: var(--quiet);
+        max-width: 86ch;
+      }
+      footer p + p {
+        margin-top: 12px;
+      }
+      dialog {
+        width: min(1120px, 96vw);
+        padding: 0;
+        border: none;
+        border-radius: 12px;
+        max-height: 96vh;
+        color: var(--ink);
+      }
+      dialog::backdrop {
+        background: #0b122ac9;
+      }
+      .detail {
+        padding: 20px 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .detail > div:first-child {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+      }
+      .pager {
+        display: flex;
+        gap: 6px;
+      }
+      .pager button {
+        border: 1px solid var(--light);
+        border-radius: 6px;
+        min-width: 34px;
+        min-height: 34px;
+        font-size: 1.25rem;
+      }
+      #detail-img {
+        object-fit: contain;
+        width: 100%;
+        min-height: 140px;
+        max-height: 61vh;
+      }
+      .detail p {
+        color: var(--quiet);
+        font-size: 0.96rem;
+      }
+      .views button {
+        padding-block: 5px;
+      }
+      .bottom {
+        display: flex;
+        gap: 16px;
+        align-items: baseline;
+        flex-wrap: wrap;
+      }
+      .bottom a {
+        font-size: 0.95rem;
+        margin-left: auto;
+      }
+      @media (max-width: 950px) {
+        nav span {
+          display: none;
+        }
+        .sheet {
+          gap: 15px;
+        }
+        .caption {
+          font-size: 0.84rem;
+        }
+        .shot strong {
+          font-size: 0.96rem;
+        }
+      }
+      @media (max-width: 740px) {
+        .sheet {
+          grid-template-columns: 1fr;
+          gap: 24px;
+        }
+        header {
+          padding-block: 16px;
+        }
+        header time {
+          display: none;
+        }
+        nav,
+        .views {
+          gap: 0 14px;
+          font-size: 0.9rem;
+        }
+        .lesson {
+          flex-wrap: wrap;
+          gap: 6px 14px;
+        }
+        .intro {
+          padding-block: 24px;
+        }
+        .intro p {
+          font-size: 1rem;
+        }
+        .detail {
+          padding: 16px;
+        }
+        .detail > div:first-child {
+          align-items: flex-start;
+        }
+        .pager {
+          flex-wrap: wrap;
+          justify-content: flex-end;
+        }
+        .pager button:not(:last-child) {
+          display: none;
+        }
+        .bottom a {
+          margin-left: 0;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <img src="../../../static/logo.svg" width="29" height="29" alt="" /><strong>Interastra</strong
+        >Chrome review<time datetime="2026-12-18">December 17–18, 2026 UTC</time>
+      </header>
+      <div class="intro">
+        <h1></h1>
+        <p id="description"></p>
+      </div>
+      <nav aria-label="Filter experiments"><span aria-live="polite"></span></nav>
+      <div id="gallery"></div>
+      <footer>
+        <p id="method"></p>
+        <p id="guide">
+          Each thumbnail shows the saved experiment after a Chrome restart when available. Open it to
+          compare the live render, lesson evidence and the original video frame. Times measure the first
+          click through the first interactive render. Reruns are labeled separately.
+        </p>
+        <p>
+          These checks cover the player, evidence, controls and return time. Generated illustrations still
+          require subject-matter review. The captures are for local review only. Source lessons by
+          <a href="https://ocw.mit.edu/" target="_blank" rel="noreferrer">MIT OpenCourseWare</a>.
+        </p>
+      </footer>
+    </main>
+    <dialog aria-labelledby="detail-title">
+      <div class="detail">
+        <div>
+          <h2 id="detail-title"></h2>
+          <div class="pager">
+            <button aria-label="Previous experiment">‹</button
+            ><button aria-label="Next experiment">›</button
+            ><button aria-label="Close" autofocus>×</button>
+          </div>
+        </div>
+        <p id="location"></p>
+        <div class="views" role="group" aria-label="Choose a capture"></div>
+        <img id="detail-img" alt="" />
+        <div class="bottom">
+          <p id="timing"></p>
+          <a id="watch" target="_blank" rel="noreferrer">Open at this time on YouTube</a>
+        </div>
+        <p id="reads"></p>
+      </div>
+    </dialog>
+    <script type="application/json" id="data">
+      /*RESULTS*/
+    </script>
+    <script>
+      const $ = (s) => document.querySelector(s)
+      const make = (tag, content, cls = '') => {
+        const el = document.createElement(tag)
+        el.className = cls
+        if (content) el.textContent = content
+        return el
+      }
+      const { results: r, rows } = JSON.parse($('#data').textContent)
+      const { first, afterRestart, openings, later } = r
+      const time = (seconds) =>
+        Math.floor(seconds / 60) +
+        ':' +
+        String(Math.floor(seconds % 60)).padStart(2, '0') +
+        (r.opening && !Number.isInteger(seconds)
+          ? (seconds % 1).toFixed(3).slice(1).replace(/0+$/, '')
+          : '')
+      const seconds = (ms) =>
+        (r.opening ? (Math.round(ms / 10) / 100).toFixed(2) : (ms / 1000).toFixed(1)) + ' s'
+      const host = (row) => (row.host === 'demo' ? 'Public demo' : 'Private development')
+      const selected = (group, button) => {
+        for (const b of group.querySelectorAll('button'))
+          b.setAttribute('aria-pressed', String(b === button))
+      }
+      $('h1').textContent = first.success + ' of ' + first.total + ' first clicks produced an experiment'
+      $('#description').textContent =
+        'We tried each of ten MIT lessons at the opening, 40% and 75% with no advance preparation. The median wait was ' +
+        seconds(openings.median) +
+        ' at the opening and ' +
+        seconds(later.median) +
+        ' later in the lesson. ' +
+        (r.recovered
+          ? 'Reruns recovered ' +
+            r.recovered +
+            ' of the ' +
+            (first.total - first.success) +
+            ' missed experiments.'
+          : '')
+      $('#method').textContent =
+        r.public.success +
+        ' of ' +
+        r.public.total +
+        ' public clicks and ' +
+        r.development.success +
+        ' of ' +
+        r.development.total +
+        ' development clicks passed on the first try. ' +
+        afterRestart.success +
+        ' saved experiments passed the restart and drawing checks with no new model calls.' +
+        (r.interruptions
+          ? ' A test connection dropped before a click. The interrupted check is excluded.'
+          : '')
+      if (r.opening) {
+        document.title = 'Interastra · Opening speed in Chrome'
+        $('#guide').textContent =
+          'Each thumbnail shows the original live result. Select a lesson to compare it with the source frame, the saved experiment and any earlier versions. Rebuilds have their own timings and do not change the first-click results.'
+        $('h1').textContent = seconds(first.median) + ' median from 0:00 to an experiment'
+        $('#description').textContent =
+          r.under +
+          ' of ' +
+          first.total +
+          ' first clicks finished under 20 seconds on the public judges’ build. All started at 0:00 on lessons without prepared media. ' +
+          (r.previous.success
+            ? 'The earlier median was ' +
+              seconds(r.previous.median) +
+              ' across ' +
+              r.previous.success +
+              ' successful openings on the public and private builds. '
+            : '') +
+          (r.limited ? 'YouTube limited the wider search on ' + r.limited + ' lessons. ' : '') +
+          (r.rebuilt ? 'Rebuilds appear separately in the comparison views.' : '')
+        $('#method').textContent =
+          'Chrome measured from the click until the experiment rendered with its controls and fonts loaded. ' +
+          first.success +
+          ' fresh results used ' +
+          r.firstRequests +
+          ' model requests. All ' +
+          r.sliders +
+          ' sliders changed the drawing. ' +
+          afterRestart.success +
+          ' saved replays passed with no new requests. ' +
+          (r.interruptions
+            ? r.interruptions === 1
+              ? 'One browser session ended before a click and is excluded.'
+              : r.interruptions + ' browser sessions ended before a click and are excluded.'
+            : '')
+      }
+      const filters = r.opening
+        ? [
+            ['All lessons', () => true],
+            ['Under 15 seconds', (x) => x.ok && x.fresh < 15000],
+            ['15 to 20 seconds', (x) => x.ok && x.fresh >= 15000 && x.fresh < 20000],
+            ['Missed target', (x) => !x.ok || x.fresh >= 20000],
+            ['Cited speech', (x) => x.speech],
+            ['Rebuilt', (x) => x.rebuilt],
+          ].filter(([, filter]) => rows.some(filter))
+        : [
+            ['All moments', () => true],
+            ['Public demo', (x) => x.host === 'demo'],
+            ['Openings', (x) => !x.percent],
+            ['Partial playback', (x) => x.limited],
+            ['First-click failures', (x) => !x.ok],
+          ]
+      let visible = [],
+        current = 0
+      const modal = $('dialog'),
+        image = $('#detail-img'),
+        pager = document.querySelectorAll('.pager button')
+      function detail(i) {
+        current = (i + visible.length) % visible.length
+        const row = visible[current]
+        $('#detail-title').textContent = row.title || row.name
+        $('#location').textContent =
+          row.name +
+          ' at ' +
+          time(row.at) +
+          (row.anchor !== undefined && row.anchor !== row.at ? ' • Selected ' + time(row.anchor) : '') +
+          ' • ' +
+          host(row)
+        const timing =
+          (row.ok
+            ? 'First click ' + seconds(row.fresh)
+            : 'First click failed' + (row.elapsed ? ' • Rerun ' + seconds(row.elapsed) : '')) +
+          (r.opening && row.model ? ' • Model ' + seconds(row.model) : '') +
+          (row.replay ? ' • Reopened in ' + row.replay + ' ms' : '')
+        $('#watch').href = 'https://www.youtube.com/watch?v=' + row.id + '&t=' + row.at + 's'
+        const samples = row.frames
+          ? row.frames +
+            ' frames • ' +
+            row.audio.map(([a, b]) => 'Audio from ' + time(a) + ' to ' + time(b)).join(' and ') +
+            (row.limited ? ' • Some playback was unavailable' : '')
+          : ''
+        const views = $('.views')
+        views.replaceChildren()
+        for (const [label, path] of Object.entries(row.thumbs)) {
+          const b = make('button', label)
+          b.onclick = () => {
+            selected(views, b)
+            image.src = path
+            image.alt = label + ' for ' + row.name
+            const rebuilt = row.rebuilt && label.startsWith('Rebuilt')
+            const earlier = label.startsWith('Earlier')
+            $('#detail-title').textContent = rebuilt
+              ? row.rebuilt.title
+              : earlier
+                ? row.name
+                : row.title || row.name
+            $('#timing').textContent = rebuilt
+              ? 'Separate rebuild at 0:00 in ' +
+                seconds(row.rebuilt.time) +
+                ' • Selected ' +
+                time(row.rebuilt.at)
+              : earlier
+                ? row.previous
+                  ? 'Earlier first click ' + seconds(row.previous)
+                  : 'Earlier first click failed'
+                : timing
+            $('#reads').textContent = rebuilt
+              ? row.rebuilt.audio
+                  .map(([a, b]) => 'Audio from ' + time(a) + ' to ' + time(b))
+                  .join(' and ')
+              : earlier
+                ? 'Earlier test on ' +
+                  (row.originalHost === 'demo' ? 'the public service' : 'the private service')
+                : samples
+            if (r.opening)
+              $('#location').textContent =
+                row.name +
+                ' at 0:00' +
+                (earlier
+                  ? ' • Earlier build'
+                  : ' • Public demo • ' +
+                    (rebuilt ? 'Rebuild' : 'First result at ' + time(row.anchor ?? 0)))
+          }
+          views.append(b)
+        }
+        views.firstElementChild.click()
+        if (!modal.open) modal.showModal()
+      }
+      pager[0].onclick = () => detail(current - 1)
+      pager[1].onclick = () => detail(current + 1)
+      pager[2].onclick = () => modal.close()
+      modal.onkeydown = (e) => {
+        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+          e.preventDefault()
+          detail(current + (e.key === 'ArrowRight' ? 1 : -1))
+        }
+      }
+      function show(filter, button) {
+        selected($('nav'), button)
+        visible = rows.filter(filter)
+        $('nav span').textContent = visible.length + ' of ' + rows.length + ' moments'
+        const gallery = $('#gallery')
+        gallery.replaceChildren()
+        let prev, group
+        if (r.opening) {
+          group = make('section', '', 'sheet')
+          gallery.append(group)
+        }
+        visible.forEach((row, i) => {
+          if (!r.opening && prev !== row.id) {
+            const section = make('section'),
+              title = make('div', '', 'lesson')
+            title.append(make('h2', row.name), make('span', host(row), 'host'))
+            group = make('div', '', 'sheet')
+            section.append(title, group)
+            gallery.append(section)
+            prev = row.id
+          }
+          const shot = make('button', '', 'shot'),
+            label = make('div', '', 'caption'),
+            img = make('img')
+          img.src = Object.values(row.thumbs)[0]
+          img.alt = ''
+          label.append(
+            make(
+              'span',
+              r.opening
+                ? 'At ' +
+                    time(row.anchor ?? 0) +
+                    (row.previous
+                      ? ' • Previously ' + seconds(row.previous)
+                      : row.priorAttempt
+                        ? ' • Previously failed'
+                        : '')
+                : row.percent
+                  ? row.percent + '% at ' + time(row.at)
+                  : 'Opening at 0:00',
+            ),
+            make(
+              'b',
+              row.ok ? seconds(row.fresh) : 'First click failed',
+              row.ok && (!r.opening || row.fresh < 20000) ? '' : 'miss',
+            ),
+          )
+          shot.append(
+            img,
+            label,
+            make('strong', (row.title || 'No experiment') + (row.rebuilt ? ' · Rebuild available' : '')),
+          )
+          shot.onclick = () => detail(i)
+          group.append(shot)
+        })
+      }
+      for (const [label, filter] of filters) {
+        const b = make('button', label)
+        b.onclick = () => show(filter, b)
+        $('nav').insertBefore(b, $('nav span'))
+      }
+      $('nav button').click()
+    </script>
+  </body>
+</html>

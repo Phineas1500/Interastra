@@ -12,11 +12,17 @@ __pycache__/
 /.npmrc
 /config.json
 auth.json
+chatgpt.json
+chatgpt.json.*
+*.iasession
 pair.json
 *.pem
 *.key
 *.crx
 *.zip
+/static/chatgpt-button-black-21.svg
+/docs/assets/standalone-sign-in.png
+/docs/assets/chrome-tile-*.png
 
 # Browser tests may capture third-party lessons and private requests.
 /docs/screenshots/

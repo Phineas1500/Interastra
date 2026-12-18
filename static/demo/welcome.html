@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Interastra · Demo access</title>
+    <link rel="icon" href="logo.svg" />
+    <link rel="stylesheet" href="server.css" />
+    <script src="server.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <span class="brand"><img src="logo.svg" width="33" height="33" alt="" />Interastra</span
+      ><span id="state" data-state="pending" role="status">Checking demo access…</span>
+    </header>
+    <main>
+      <section class="intro">
+        <h1 id="title">Try it on a YouTube lesson.</h1>
+        <p class="lead">
+          Pause at a diagram or worked example. Click <strong>Make interactive</strong> below the video
+          and keep the tab visible while Astra works.
+        </p>
+        <div class="actions">
+          <a class="primary" id="watch" href="https://www.youtube.com/" rel="noreferrer"
+            >Open YouTube <span aria-hidden="true">↗</span></a
+          >
+          <button class="secondary" id="refresh">Check connection</button>
+        </div>
+        <p class="status" id="notice" role="status"></p>
+        <p class="tip" id="example" hidden></p>
+        <section class="allowance" aria-label="Demo allowance">
+          <div><strong>Demo requests today</strong><span id="usage">—</span></div>
+          <p>
+            One experiment may take several requests. Reopening saved scenes uses none. Daily limits reset
+            at midnight UTC. The host covers the cost.
+          </p>
+        </section>
+      </section>
+      <section class="sample" aria-label="Interactive preview"></section>
+    </main>
+    <footer>
+      <details>
+        <summary>What does Interastra share?</summary>
+        <p>
+          Only request lessons you have permission to analyze. The demo sends the video, or frames and
+          sound from the open lesson, to OpenAI through the host’s server. Playback may briefly seek while
+          muted before returning to your place. Your microphone is never used. Preparation is off until
+          you enable it.
+        </p>
+        <p>
+          The server caches media and experiments for up to seven days. Your installation has its own
+          saved scenes. A new experiment or typed question uses the host’s limited allowance.
+        </p>
+      </details>
+      <span>Powered by GPT-6.3 Astra</span>
+    </footer>
+  </body>
+</html>

@@ -1,8 +1,10 @@
 import { clamp, type Layer, type Scene } from '../core/schema.ts'
 import { values, contracts } from '../core/validate.ts'
-import { forward } from '../core/math.ts'
+import { forward, regression, waveBasis } from '../core/math.ts'
 import { draw, plot, pretty } from './draw.ts'
-import { el, btn, action, icon } from './ui.ts'
+import { el, btn, action, icon, choice } from './ui.ts'
+import { comparison } from './comparison.ts'
+import { adjustment } from './adjustment.ts'
 const names: Record<Layer, string> = {
   force: 'Gravity',
   velocity: 'Velocity',
@@ -13,10 +15,21 @@ const names: Record<Layer, string> = {
   blackHole: 'Black hole',
   components: 'Components',
   vectors: 'Vectors',
+  residuals: 'Residuals',
 }
-export function stage(root: HTMLElement, original: Scene, state: Scene, save: () => void) {
+export function stage(
+  root: HTMLElement,
+  original: Scene,
+  state: Scene,
+  save: () => void,
+  at: number,
+  source?: string,
+) {
   const pad = el('section', 'pad'),
     canvas = el('canvas', 'model'),
+    keyBar = el('div', 'keyBar'),
+    viewport = el('div', 'viewport'),
+    dock = el('div', 'dock'),
     side = el('aside', 'controls'),
     tools = el('div', 'tools'),
     legend = el('div', 'legend'),
@@ -25,14 +38,23 @@ export function stage(root: HTMLElement, original: Scene, state: Scene, save: ()
     info = el('span'),
     hint = el('p', 'discover', state.discover)
   root.replaceChildren(pad, side)
-  pad.append(canvas, tools, legend)
+  const spatial = !['waves', 'network', 'apparent', 'softmax', 'regression'].includes(state.kind)
+  pad.dataset.kind = side.dataset.kind = state.kind
+  pad.setAttribute('aria-label', 'Experiment view')
+  side.setAttribute('aria-label', 'Experiment controls')
+  keyBar.append(legend)
+  viewport.append(canvas)
+  dock.append(tools)
+  pad.append(keyBar, viewport, dock)
+  const closeComparison = source ? comparison(keyBar, viewport, source, at) : () => false
   side.append(head, hint)
   head.append(label, info)
   canvas.tabIndex = 0
   canvas.role = 'img'
   canvas.setAttribute(
     'aria-label',
-    state.seen + ' Drag or use arrow keys to rotate. Scroll or use plus and minus to zoom.',
+    state.seen +
+      (spatial ? ' Drag or use arrow keys to rotate. Scroll or use plus and minus to zoom.' : ''),
   )
   let camera = structuredClone(state.camera),
     elapsed = 0,
@@ -48,6 +70,7 @@ export function stage(root: HTMLElement, original: Scene, state: Scene, save: ()
   }
   const mini = el('canvas', 'plot'),
     continuation = el('small', 'continues', 'Open ends continue beyond the view')
+  const scheme = matchMedia('(prefers-color-scheme: dark)')
   if (state.kind === 'cone') {
     side.append(mini, continuation)
     mini.setAttribute('aria-label', 'Face-on section')
@@ -66,7 +89,7 @@ export function stage(root: HTMLElement, original: Scene, state: Scene, save: ()
         'aria-label',
         'Matrix row ' + (Math.floor(i / 3) + 1) + ' column ' + ((i % 3) + 1),
       )
-      entry.style.color = state.colors[i % 3]
+      entry.style.setProperty('--column', state.colors[i % 3])
       entry.onchange = () => {
         const next = Number(entry.value)
         if (Number.isFinite(next)) {
@@ -84,7 +107,7 @@ export function stage(root: HTMLElement, original: Scene, state: Scene, save: ()
     }
     side.append(wrap, el('small', 'matrixCaption', 'Edit the target matrix by column.'))
   }
-  const fields = new Map<string, { input: HTMLInputElement; output: HTMLOutputElement }>()
+  const fields = new Map<string, ReturnType<typeof adjustment>>()
   const snaps = new Map<number, HTMLButtonElement>(),
     toggles = new Map<Layer, HTMLButtonElement>()
   function setValue(key: string, value: number) {
@@ -105,43 +128,102 @@ export function stage(root: HTMLElement, original: Scene, state: Scene, save: ()
           ? 'Distance · ' + near + ' / ' + far
           : 'Diameter · ' + far + ' / ' + near
         : ctrl.label
-    const group = el('label', 'range'),
-      txt = el('span', '', caption),
-      input = el('input'),
-      out = el('output')
-    input.type = 'range'
-    input.min = '' + ctrl.min
-    input.max = '' + ctrl.max
-    input.step = 'any'
-    input.setAttribute('aria-label', caption)
-    input.onpointerdown = record
-    input.onkeydown = (e) => {
-      if (e.key.startsWith('Arrow')) {
-        e.preventDefault()
-        record()
-        setValue(
-          ctrl.key,
-          Number(input.value) + (['ArrowRight', 'ArrowUp'].includes(e.key) ? 1 : -1) * ctrl.step,
-        )
-      }
-    }
-    input.oninput = () => setValue(ctrl.key, Math.round(Number(input.value) / ctrl.step) * ctrl.step)
-    fields.set(ctrl.key, { input, output: out })
-    group.append(txt, out, input)
-    side.append(group)
+    const field = adjustment(ctrl, caption, values(original)[ctrl.key], record, (n) =>
+      setValue(ctrl.key, n),
+    )
+    fields.set(ctrl.key, field)
+    side.append(field.group)
     if (state.kind === 'cone' && ctrl.key === 'tilt') {
-      const row = el('div', 'presets')
+      const row = el('div', 'presets curves')
       for (const [i, name] of ['Circle', 'Ellipse', 'Parabola', 'Hyperbola'].entries()) {
         const a = [0, 32, 45, 67][i],
           button = btn(name, () => {
             record()
             setValue('tilt', a)
           })
+        button.prepend(icon((['circle', 'ellipse', 'parabola', 'hyperbola'] as const)[i]))
+        button.title = name + ' at ' + a + '°'
+        const tilt = state.controls.find((c) => c.key === 'tilt')!
+        button.disabled = a < tilt.min || a > tilt.max
         row.append(button)
         snaps.set(a, button)
       }
       side.append(row)
     }
+  }
+  if (state.kind === 'softmax') {
+    const row = el('div', 'presets')
+    const slider = state.controls[0]
+    for (const n of [0, 1, 5]) {
+      if (n < slider.min || n > slider.max) continue
+      const preset = btn('T = ' + n, () => {
+        record()
+        setValue('temperature', n)
+      })
+      row.append(preset)
+      snaps.set(n, preset)
+    }
+    if (row.childElementCount) side.append(row)
+    const logits = el('div', 'logitValues')
+    for (const [i, x] of state.data.entries()) {
+      const entry = el('input')
+      entry.type = 'number'
+      entry.step = '0.1'
+      entry.min = '-100'
+      entry.max = '100'
+      entry.value = String(x)
+      entry.setAttribute('aria-label', 'Logit ' + (i + 1))
+      entry.onchange = () => {
+        if (Number.isFinite(entry.valueAsNumber)) {
+          record()
+          state.data[i] = clamp(entry.valueAsNumber, -100, 100)
+          paint()
+          save()
+        }
+        entry.value = String(state.data[i])
+      }
+      entry.onkeydown = (e) => {
+        if (e.key === 'Enter') entry.blur()
+      }
+      entries.push(entry)
+      logits.append(entry)
+    }
+    side.append(el('strong', 'logitLabel', 'Input logits'), logits)
+    info.title = 'Shannon entropy in bits. Higher means a less predictable choice.'
+  }
+  if (state.kind === 'regression') {
+    const fit = regression(state.data, 0, 0)
+    const best = btn('Fit least squares', () => {
+      record()
+      for (const ctrl of state.controls) ctrl.value = ctrl.key === 'slope' ? fit.slope : fit.intercept
+      paint()
+      save()
+    })
+    const fits = state.controls.every((ctrl) => {
+      const target = ctrl.key === 'slope' ? fit.slope : fit.intercept
+      return target >= ctrl.min && target <= ctrl.max
+    })
+    if (fits) {
+      const row = el('div', 'presets')
+      row.append(best)
+      side.append(row)
+    }
+    info.title = 'Root mean square error between predicted and observed values'
+  }
+  const waveChoices = new Map<string, HTMLButtonElement>()
+  if (state.kind === 'waves') {
+    const row = el('div', 'presets')
+    for (const name of ['Sine', 'Cosine']) {
+      const button = btn(name, () => {
+        record()
+        state.labels[0] = name.toLowerCase()
+        paint()
+        save()
+      })
+      waveChoices.set(name, button)
+      row.append(button)
+    }
+    side.append(row)
   }
   const layers = el('div', 'layers')
   for (const l of contracts[state.kind].layers) {
@@ -152,25 +234,30 @@ export function stage(root: HTMLElement, original: Scene, state: Scene, save: ()
       paint()
       save()
     })
+    toggle.prepend(icon('tick'))
     toggles.set(l, toggle)
     layers.append(toggle)
   }
-  if (layers.childNodes.length) side.append(layers)
   const lengths = el('div', 'lengths')
+  const distanceCaption = el('small', '', 'Distance traveled')
   const distances = ['A', 'B'].map((name) => {
     const row = el('div'),
       bar = el('i'),
       value = el('output')
     value.setAttribute('aria-label', 'Distance along arc ' + name)
-    row.append(el('span', '', name), bar, value)
+    const track = el('div', 'track')
+    track.append(bar)
+    row.className = 'distance'
+    row.append(el('span', '', name), track, value)
     lengths.append(row)
     return { bar, value }
   })
   if (state.kind === 'orbit') {
-    lengths.prepend(el('small', '', 'Distance traveled'))
+    lengths.prepend(distanceCaption)
     lengths.style.setProperty('--orbit', state.colors[1])
     side.append(lengths)
   }
+  if (layers.childNodes.length) side.append(layers)
   const restore = () => {
     camera = structuredClone(original.camera)
     paint()
@@ -198,14 +285,19 @@ export function stage(root: HTMLElement, original: Scene, state: Scene, save: ()
     restore()
     save()
   })
-  reset.append('Reset')
-  const spatial = !['waves', 'network', 'apparent'].includes(state.kind)
-  if (spatial)
-    tools.append(
-      action('minus', 'Zoom out', () => zoom(0.88)),
+  reset.append(el('span', '', 'Reset'))
+  const fit = action('view', 'Reset view', restore, 'tool fit'),
+    percentage = el('span')
+  fit.append(percentage)
+  if (spatial) {
+    const optics = el('div', 'optics')
+    optics.append(
+      action('minus', 'Zoom out', () => zoom(1 / 1.14)),
+      fit,
       action('plus', 'Zoom in', () => zoom(1.14)),
-      action('view', 'Reset view', restore),
     )
+    tools.append(optics)
+  }
   tools.append(undo, reset)
   const transport = el('div', 'transport'),
     clock = el('span')
@@ -214,6 +306,7 @@ export function stage(root: HTMLElement, original: Scene, state: Scene, save: ()
     last = 0
     paint()
   })
+  const rotateHint = el('span', 'rotateHint', 'Drag to rotate')
   if (['orbit', 'waves', 'rotation'].includes(state.kind)) {
     transport.append(
       play,
@@ -224,14 +317,18 @@ export function stage(root: HTMLElement, original: Scene, state: Scene, save: ()
       }),
       clock,
     )
-    pad.append(transport)
+    dock.prepend(transport)
+  } else if (spatial) {
+    rotateHint.prepend(icon('rotate'))
+    dock.prepend(rotateHint)
   }
   if (state.kind === 'network') {
-    const trace = btn('Trace one step', () => {
+    legend.setAttribute('role', 'status')
+    const trace = choice('trace', 'Trace one step', () => {
       step = step === 3 ? 0 : step + 1
       paint()
     })
-    const train = btn('Train once', () => {
+    const train = choice('step', 'Train once', () => {
       const v = values(state),
         grad = forward(v.input, v.weight, v.bias, v.target, state.data).grad
       record()
@@ -251,15 +348,15 @@ export function stage(root: HTMLElement, original: Scene, state: Scene, save: ()
       ['Circular', 1],
       ['Escape', Math.SQRT2],
     ] as const) {
-      const choice = btn(name, () => {
+      const preset = choice(name === 'Circular' ? 'circle' : 'escape', name, () => {
         const speed = Math.sqrt((state.data[1] * values(state).mass) / state.data[0]) * f
         record()
         setValue('speed', speed)
       })
-      presets.set(f, choice)
-      row.append(choice)
+      presets.set(f, preset)
+      row.append(preset)
     }
-    side.insertBefore(row, fields.get('speed')!.input.parentElement!.nextSibling)
+    side.insertBefore(row, fields.get('speed')!.group.nextSibling)
   }
   function period() {
     return 2 * Math.PI * Math.sqrt(state.data[0] ** 3 / (state.data[1] * values(state).mass))
@@ -272,8 +369,12 @@ export function stage(root: HTMLElement, original: Scene, state: Scene, save: ()
       if (document.activeElement !== e) e.value = String(state.data[i])
     })
     if (label.textContent !== r.name) label.textContent = r.name
-    info.textContent = r.info
-    if (prevLegend !== r.legend.join()) {
+    if (info.textContent !== r.info) info.textContent = r.info
+    const scale = Math.round((100 * camera.zoom) / original.camera.zoom) + '%'
+    if (percentage.textContent !== scale) percentage.textContent = scale
+    if (r.guide) {
+      if (legend.textContent !== r.guide) legend.textContent = r.guide
+    } else if (prevLegend !== r.legend.join()) {
       prevLegend = r.legend.join()
       legend.replaceChildren()
       r.legend.forEach((str, i) => {
@@ -284,13 +385,17 @@ export function stage(root: HTMLElement, original: Scene, state: Scene, save: ()
       })
     }
     if (r.plot) {
-      plot(mini, r, state.colors[2])
+      plot(mini, r, scheme.matches)
       continuation.hidden = !r.clipped
     }
     if (state.kind === 'orbit') {
-      lengths.hidden = !r.sectorDistances
+      if (lengths.hidden === !!r.sectorDistances) lengths.hidden = !r.sectorDistances
       if (r.sectorDistances) {
-        const largest = Math.max(...r.sectorDistances)
+        const caption = r.intervalMinutes
+          ? 'Distance in ' + pretty(r.intervalMinutes, 1) + ' min'
+          : 'Distance traveled'
+        if (distanceCaption.textContent !== caption) distanceCaption.textContent = caption
+        const largest = Math.max(...r.sectorDistances, Number.EPSILON)
         r.sectorDistances.forEach((km, i) => {
           const { value, bar } = distances[i]
           const label = pretty(km, km < 10 ? 2 : 0) + ' km'
@@ -299,34 +404,37 @@ export function stage(root: HTMLElement, original: Scene, state: Scene, save: ()
         })
       }
     }
-    for (const ctrl of state.controls) {
-      const { input, output } = fields.get(ctrl.key)!
-      input.value = '' + ctrl.value
-      input.style.setProperty('--value', (100 * (ctrl.value - ctrl.min)) / (ctrl.max - ctrl.min) + '%')
-      output.value = pretty(ctrl.value, 3) + (ctrl.unit === '°' ? '' : ' ') + ctrl.unit
-      input.setAttribute('aria-valuetext', output.value)
-    }
+    for (const ctrl of state.controls) fields.get(ctrl.key)!.update(ctrl.value)
+    const v = values(state)
     for (const [f, button] of presets) {
-      const speed = Math.sqrt((state.data[1] * values(state).mass) / state.data[0]) * f,
+      const speed = Math.sqrt((state.data[1] * v.mass) / state.data[0]) * f,
         ctrl = state.controls.find((x) => x.key === 'speed')!
-      button.disabled = speed < ctrl.min || speed > ctrl.max
-      button.setAttribute('aria-pressed', String(Math.abs(values(state).speed - speed) < 1e-7))
-      button.title =
-        pretty(speed, 3) + ' km/s' + (button.disabled ? ' · outside the launch range at this mass' : '')
+      const disabled = speed < ctrl.min || speed > ctrl.max
+      if (button.disabled !== disabled) button.disabled = disabled
+      pressed(button, Math.abs(v.speed - speed) < 1e-7)
+      const title =
+        pretty(speed, 3) + ' km/s' + (disabled ? ' · outside the launch range at this mass' : '')
+      if (button.title !== title) button.title = title
     }
-    for (const [a, button] of snaps) button.setAttribute('aria-pressed', String(a === values(state).tilt))
-    for (const [l, b] of toggles) b.setAttribute('aria-pressed', String(state.layers.includes(l)))
+    for (const [a, button] of snaps) pressed(button, a === (v.tilt ?? v.temperature))
+    for (const [name, button] of waveChoices)
+      pressed(button, (name === 'Cosine') === (waveBasis(state.labels) === Math.cos))
+    for (const [l, b] of toggles) pressed(b, state.layers.includes(l))
     const title = playing ? 'Pause simulation' : 'Play simulation'
     if (play.title !== title) {
       play.title = title
       play.setAttribute('aria-label', title)
       play.replaceChildren(icon(playing ? 'pause' : 'play'))
     }
-    clock.textContent =
+    const time =
       state.kind === 'orbit'
         ? pretty(elapsed / 60, 1) + ' min'
-        : pretty(elapsed + (state.kind === 'rotation' ? values(state).time : 0), 2) + ' s'
+        : pretty(elapsed + (state.kind === 'rotation' ? v.time : 0), 2) + ' s'
+    if (clock.textContent !== time) clock.textContent = time
     if (playing && !raf) raf = requestAnimationFrame(tick)
+  }
+  function pressed(button: HTMLButtonElement, active: boolean) {
+    if (button.ariaPressed !== String(active)) button.ariaPressed = String(active)
   }
   function tick(t: number) {
     raf = 0
@@ -336,6 +444,7 @@ export function stage(root: HTMLElement, original: Scene, state: Scene, save: ()
     paint()
   }
   function orbitBy(x: number, y: number) {
+    if (x || y) rotateHint.remove()
     camera.azimuth = ((camera.azimuth + x + 540) % 360) - 180
     camera.elevation = clamp(camera.elevation + y, -89, 89)
     paint()
@@ -361,12 +470,16 @@ export function stage(root: HTMLElement, original: Scene, state: Scene, save: ()
     }
   } else canvas.style.cursor = 'default'
   const observer = new ResizeObserver(paint)
-  observer.observe(pad)
-  if (state.kind === 'cone') observer.observe(mini)
+  observer.observe(viewport)
+  if (state.kind === 'cone') {
+    observer.observe(mini)
+    scheme.addEventListener('change', paint)
+  }
   paint()
   return {
     destroy() {
       observer.disconnect()
+      scheme.removeEventListener('change', paint)
       cancelAnimationFrame(raf)
       playing = false
     },
@@ -376,6 +489,7 @@ export function stage(root: HTMLElement, original: Scene, state: Scene, save: ()
       paint()
       save()
     },
+    closeComparison,
     time: () => elapsed,
     paint,
   }

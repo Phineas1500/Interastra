@@ -1,0 +1,248 @@
+.avDialog {
+  margin: 0;
+  padding: 0;
+  border: none;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  background: var(--paper);
+}
+.avLesson {
+  background: var(--paper);
+  color: var(--ink);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+  container: av / size;
+}
+.avLesson .bar {
+  justify-content: space-between;
+  min-height: 44px;
+}
+.avDuration {
+  color: var(--secondary);
+  font-size: 13px;
+  margin-right: 10px;
+}
+.avBody {
+  overflow: auto;
+  overscroll-behavior: contain;
+  display: flex;
+}
+.avMain {
+  width: min(100%, 660px);
+  margin: auto;
+  padding: 22px clamp(17px, 4cqw, 38px);
+}
+.avMain h2,
+.avMain h3 {
+  font: 560 26px/1.12 var(--display);
+  letter-spacing: -0.035em;
+}
+.avMain h3 {
+  font-size: 18px;
+}
+.avRuler {
+  padding: 6px 0;
+  margin: 12px 0;
+}
+.avScale {
+  position: relative;
+  height: 5px;
+  border-radius: 3px;
+  background: linear-gradient(to right, var(--accent) var(--progress), var(--line) var(--progress));
+}
+.avPointer,
+.avAnchor {
+  position: absolute;
+  left: var(--progress);
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.avAnchor {
+  height: 15px;
+  width: 4px;
+  border-radius: 2px;
+  background: var(--ink);
+}
+.avLead,
+.avRow p {
+  font-size: 14px;
+  color: var(--label);
+  line-height: 1.44;
+}
+.avActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-top: 12px;
+}
+.avActions button,
+.avLink {
+  font-size: 14px;
+}
+.avLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--brand);
+  border-radius: 7px;
+  font-weight: 610;
+  color: white;
+  padding: 8px 13px;
+  text-decoration: none;
+}
+.avLink:hover {
+  background: var(--active);
+}
+.avLink svg {
+  height: 15px;
+  width: 15px;
+}
+.avSecondary {
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+.avPrefer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--label);
+  cursor: pointer;
+  margin-top: 12px;
+}
+.avPrefer input {
+  flex: none;
+  cursor: pointer;
+}
+.avDetails {
+  margin-left: auto;
+}
+.avDetails[open] {
+  width: 100%;
+}
+.avDetails summary {
+  color: var(--secondary);
+  cursor: pointer;
+  font-size: 13px;
+}
+.avInput,
+.avPrompt {
+  resize: vertical;
+  width: 100%;
+  margin-top: 10px;
+  min-height: 56px;
+  padding: 10px;
+  font-size: 13px;
+  background: var(--porcelain);
+  color: var(--ink);
+  border: 1px solid var(--edge);
+  display: block;
+  border-radius: 7px;
+}
+.avPrompt {
+  height: 150px;
+}
+.avInput::placeholder {
+  color: var(--secondary);
+}
+.avReply {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  margin-top: 20px;
+}
+.avError,
+.avNote,
+.avPrivacy,
+.avRow small {
+  font-size: 13px;
+  color: var(--secondary);
+  margin-top: 10px;
+}
+.avPrivacy {
+  font-size: 12px;
+  margin-top: 16px;
+}
+.avError {
+  color: light-dark(#a0382b, #ffa09a);
+}
+.avError:empty,
+.avNote:empty {
+  display: none;
+}
+.avRow {
+  display: grid;
+  grid-template-columns: 100px 1fr auto;
+  gap: 14px;
+  align-items: center;
+  padding-block: 14px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.avRow strong {
+  font: 550 16px var(--display);
+  letter-spacing: -0.015em;
+}
+.avRow p {
+  color: var(--secondary);
+  font-size: 13px;
+  margin-top: 3px;
+}
+.avRow canvas {
+  width: 100%;
+  aspect-ratio: 16/9;
+  background: var(--stage);
+  border-radius: 6px;
+}
+.avRow time {
+  font-size: 14px;
+  text-align: right;
+}
+.avRow small {
+  display: block;
+  color: var(--accent);
+  margin: 0;
+  font-size: 12px;
+}
+@container av (max-width: 460px) {
+  .avMain h2 {
+    font-size: 22px;
+  }
+  .avDetails {
+    margin: 4px 0 0;
+    width: 100%;
+  }
+  .avRow {
+    grid-template-columns: 1fr auto;
+  }
+  .avRow canvas {
+    display: none;
+  }
+}
+@container av (max-height: 480px) {
+  .avMain {
+    padding-block: 13px;
+  }
+  .avMain h2 {
+    font-size: 22px;
+  }
+  .avRuler {
+    margin: 6px 0;
+  }
+  .avReply {
+    margin-top: 13px;
+    padding-top: 13px;
+  }
+  .avLead {
+    font-size: 13px;
+  }
+  .avPrivacy {
+    margin-top: 10px;
+  }
+}

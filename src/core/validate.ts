@@ -8,7 +8,7 @@ import {
   type Change,
   type Layer,
 } from './schema.ts'
-import { orbit, section, forward, determinant } from './math.ts'
+import { orbit, section, forward, determinant, regression } from './math.ts'
 export const contracts = {
   cone: { keys: { tilt: ['°', 0, 82], height: ['', 0.25, 1.15] }, layers: ['grid'], data: [] },
   orbit: {
@@ -47,6 +47,16 @@ export const contracts = {
     data: [],
   },
   diagram: { keys: {}, layers: ['grid'], data: [] },
+  softmax: {
+    keys: { temperature: ['', 0, 10] },
+    layers: [],
+    data: ['2–8 logits, between -100 and 100'],
+  },
+  regression: {
+    keys: { slope: ['', -100, 100], intercept: ['', -100, 100] },
+    layers: ['residuals', 'grid'],
+    data: ['3–16 x,y pairs, normalized to fit within ±100'],
+  },
 } as const
 export function values(s: Scene): Record<string, number> {
   return Object.fromEntries(s.controls.map((c) => [c.key, c.value]))
@@ -63,7 +73,25 @@ export function validateScene(raw: unknown): Scene {
     s.layers.every((l) => (rules.layers as readonly string[]).includes(l)),
     'Unsupported layer',
   )
-  if (s.kind === 'rotation') {
+  if (s.kind === 'softmax') {
+    ensure(
+      s.data.length >= 2 && s.data.length <= 8 && s.data.every((x) => Math.abs(x) <= 100),
+      'Provide 2–8 bounded logits',
+    )
+  } else if (s.kind === 'regression') {
+    ensure(
+      s.data.length >= 6 && s.data.length % 2 === 0 && s.data.every((x) => Math.abs(x) <= 100),
+      'Provide 3–16 bounded point pairs',
+    )
+    const fit = regression(s.data, 0, 0)
+    ensure(
+      Number.isFinite(fit.slope) &&
+        Number.isFinite(fit.intercept) &&
+        Math.abs(fit.slope) <= 100 &&
+        Math.abs(fit.intercept) <= 100,
+      'Use distinct x positions and normalize coordinates',
+    )
+  } else if (s.kind === 'rotation') {
     ensure(
       s.data.length % 3 === 0 &&
         s.data.length <= 18 &&

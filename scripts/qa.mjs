@@ -14,11 +14,26 @@ for (const [name, h] of Object.entries({
   foreign: { ...headers, Origin: 'chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' },
   cross: { ...headers, 'Sec-Fetch-Site': 'cross-site' },
 })) {
-  const r = await fetch(base + '/status', { method: 'POST', headers: h, body: '{}' })
-  assert.equal(r.status, 403, name)
+  for (const route of [
+    '/status',
+    '/saved',
+    '/account',
+    '/connection',
+    '/prepared-lesson',
+    '/import-lesson',
+  ]) {
+    const r = await fetch(base + route, { method: 'POST', headers: h, body: '{}' })
+    assert.equal(r.status, 403, name)
+  }
 }
 const good = await fetch(base + '/status', { method: 'POST', headers, body: '{}' })
 assert.equal(good.status, 200)
+const badLookup = await fetch(base + '/saved', {
+  method: 'POST',
+  headers,
+  body: JSON.stringify({ op: 'open', id: 'sample-cone', at: 17, key: '../secret' }),
+})
+assert.equal(badLookup.status, 400)
 for (const data of [
   { url: 'https://127.0.0.1/' },
   { id: '../../secret', at: 1, duration: 2, scope: 'moment', intent: '' },

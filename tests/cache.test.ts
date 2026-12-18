@@ -14,6 +14,7 @@ const { ledger } = await import('../src/companion/astra.ts')
 const { cacheMoment, sceneHit, nearbyHit, pipeline } = await import('../src/companion/pipeline.ts')
 const { source } = await import('../src/companion/media.ts')
 const { Scheduler } = await import('../src/companion/jobs.ts')
+const { savedScenes } = await import('../src/companion/saved.ts')
 const lesson = join(home, 'cut.mp4')
 const req: Snapshot = { id: 'test-moment', at: 1.24, duration: 3, scope: 'moment', intent: '' }
 const signal = new AbortController().signal
@@ -51,9 +52,22 @@ test('fractional first clicks can be reused only when the source frame matches',
     { at: 2.1 },
     { at: 1.3, intent: 'my custom angle' },
     { at: 1.3, fresh: true },
+    { at: 1.3, exact: true },
   ])
     assert.equal(await nearbyHit({ ...req, ...patch }, signal), undefined)
   assert.equal(sceneHit({ ...req, intent: 'my custom angle' }), undefined)
+  assert.ok(!existsSync(ledger))
+})
+
+test('the chooser reuses a verified frame but asks for a cut inside the same second', async () => {
+  const check = (at: number) => savedScenes({ op: 'offer', id: req.id, at }, signal)
+  const match = await check(1.32)
+  assert.equal(match.result?.metrics?.calls, 0)
+  assert.equal(match.result?.at, req.at)
+  assert.equal(match.items, undefined)
+  const cut = await check(1.8)
+  assert.equal(cut.result, undefined)
+  assert.equal(cut.items?.[0].at, req.at)
   assert.ok(!existsSync(ledger))
 })
 

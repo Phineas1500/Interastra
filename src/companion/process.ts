@@ -11,8 +11,14 @@ import {
 } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
+import { Problem } from '../core/errors.ts'
+export { Problem, Paused } from '../core/errors.ts'
 export const root = resolve(process.env.INTERASTRA_HOME || '.interastra')
-export const cache = join(root, 'cache')
+// A demo uses the same pairing, usage limits and sign-in with its own small
+// library. Imported development lessons cannot stand in for live generation.
+export const competition = process.env.INTERASTRA_COMPETITION === '1'
+export const hosted = process.env.INTERASTRA_HOSTED === '1'
+export const cache = join(root, hosted ? 'api-cache' : competition ? 'competition-cache' : 'cache')
 export const scratch = join(root, 'work')
 for (const path of [root, cache, scratch]) mkdirSync(path, { recursive: true, mode: 0o700 })
 export const digest = (data: unknown) => createHash('sha256').update(JSON.stringify(data)).digest('hex')
@@ -38,6 +44,8 @@ export const settings =
     cacheMB?: number
     mediaMB?: number
     budget?: number
+    installBudget?: number
+    demoBudget?: number
     chunkLimit?: number
     modelSeconds?: number
     whisper?: string
@@ -49,8 +57,6 @@ export const baseEnv = {
   LANG: 'en_US.UTF-8',
   PATH: process.env.PATH || '/opt/homebrew/bin:/usr/bin:/bin',
 }
-export class Problem extends Error {}
-export class Paused extends Problem {}
 export function run(
   cmd: string,
   args: string[],
@@ -59,6 +65,7 @@ export function run(
     ms?: number
     cwd?: string
     input?: string
+    planSession?: { home: string; ticket: string }
     limit?: number
     check?: (s: string) => boolean
   } = {},
@@ -66,7 +73,14 @@ export function run(
   return new Promise<{ out: string; err: string; code: number }>((ok, no) => {
     if (opts.signal?.aborted) return no(new Problem('Cancelled'))
     const p = spawn(cmd, args, {
-      env: baseEnv,
+      env: opts.planSession
+        ? {
+            ...baseEnv,
+            HOME: opts.planSession.home,
+            CODEX_HOME: opts.planSession.home,
+            INTERASTRA_TICKET: opts.planSession.ticket,
+          }
+        : baseEnv,
       cwd: opts.cwd,
       stdio: 'pipe',
       detached: true,

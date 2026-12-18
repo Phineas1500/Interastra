@@ -1,0 +1,308 @@
+:host {
+  --text: #17181b;
+  --muted: #5c616a;
+  --btn: #0000000f;
+  --hover: #0000001a;
+  --edge: #15171923;
+  --panel: #fff;
+  --accent: #2653c3;
+  --focus: #2856bf;
+  --wash: #eef3ff;
+  color-scheme: light;
+  line-height: normal;
+}
+:host([dark]) {
+  --text: #f1f1f1;
+  --muted: #b1b7c3;
+  --btn: #ffffff1a;
+  --hover: #ffffff2d;
+  --edge: #ffffff27;
+  --panel: #26282d;
+  --accent: #b2c8ff;
+  --focus: #adc4ff;
+  --wash: #3a445e;
+  color-scheme: dark;
+}
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+button,
+textarea,
+p,
+label,
+.menu {
+  font:
+    500 14px/20px Roboto,
+    Arial,
+    sans-serif;
+  color: var(--text);
+  letter-spacing: normal;
+  text-transform: none;
+  text-align: left;
+  white-space: normal;
+  margin: 0;
+}
+button {
+  background: var(--btn);
+  border: 0;
+  cursor: pointer;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 36px;
+}
+button:hover {
+  background: var(--hover);
+}
+button:focus-visible,
+textarea:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.primary {
+  border-radius: 19px 0 0 19px;
+  padding: 0 12px 0 14px;
+}
+.drop {
+  padding: 0 11px 0 9px;
+  border-left: 1px solid var(--edge);
+  border-radius: 0 19px 19px 0;
+}
+.history {
+  width: 53px;
+  gap: 4px;
+  padding: 0 5px;
+  border-left: 1px solid var(--edge);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.history svg {
+  width: 16px;
+  height: 16px;
+}
+button[aria-busy='true'] {
+  cursor: progress;
+}
+button[aria-busy='true'] > svg {
+  color: var(--accent);
+}
+.drop[aria-expanded='true'] {
+  background: var(--hover);
+}
+.drop[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+svg {
+  width: 18px;
+  height: 18px;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+  flex-shrink: 0;
+}
+.primary svg {
+  color: var(--accent);
+}
+.drop svg {
+  width: 16px;
+  height: 16px;
+}
+.menu {
+  position: fixed;
+  inset: auto;
+  display: flex;
+  flex-direction: column;
+  width: min(314px, 100vw - 16px);
+  padding: 6px;
+  gap: 2px;
+  background: var(--panel);
+  border-radius: 14px;
+  box-shadow:
+    0 6px 28px #070c172b,
+    0 1px 3px #070c1714;
+  border: 1px solid var(--edge);
+  max-height: calc(100vh - 65px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.menu:not(:popover-open),
+.preparation:empty,
+.ideas:empty {
+  display: none;
+}
+.menu > * {
+  flex-shrink: 0;
+}
+.menu button {
+  justify-content: flex-start;
+  padding: 0 12px;
+  gap: 12px;
+  height: 41px;
+  background: transparent;
+  border-radius: 8px;
+}
+.menu button:hover {
+  background: var(--btn);
+}
+.menu svg {
+  color: var(--muted);
+}
+.menu time {
+  color: var(--accent);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  margin-left: auto;
+}
+.menu .icon-next,
+.menu .icon-external {
+  height: 15px;
+  width: 15px;
+  margin-left: auto;
+}
+.menu hr {
+  height: 1px;
+  border: 0;
+  margin: 4px 10px;
+  background: var(--edge);
+}
+.menu[data-page] {
+  width: min(342px, 100vw - 16px);
+  padding: 9px;
+}
+.menu .heading {
+  font-size: 15px;
+  font-weight: 600;
+  padding: 0 7px;
+  gap: 10px;
+}
+.menu .heading svg {
+  color: var(--text);
+  width: 17px;
+}
+.menu .heading:hover {
+  color: var(--accent);
+  background: transparent;
+}
+.menu p,
+label {
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--muted);
+  margin: 2px 9px 8px;
+}
+.menu .preparation {
+  color: var(--accent);
+  font-weight: 500;
+}
+.menu .option {
+  height: auto;
+  padding: 10px;
+  gap: 10px;
+}
+.option span {
+  white-space: normal;
+  line-height: 20px;
+}
+.option small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 400;
+  margin-top: 1px;
+}
+.menu .option[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--wash);
+}
+.option .icon-tick {
+  color: var(--accent);
+  margin-left: auto;
+  stroke-width: 2.2;
+}
+.menu .option[aria-pressed='true'] > svg {
+  color: var(--accent);
+}
+label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 9px;
+  cursor: pointer;
+  color: var(--text);
+}
+input {
+  margin: 0;
+  accent-color: #3158d6;
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+}
+textarea {
+  width: 100%;
+  padding: 11px;
+  resize: none;
+  border-radius: 8px;
+  background: var(--btn);
+  border: 1px solid var(--edge);
+  font-weight: 400;
+}
+textarea::placeholder {
+  color: var(--muted);
+}
+.ideas {
+  overflow: auto;
+  max-height: 140px;
+  overscroll-behavior: contain;
+  margin-bottom: 6px;
+}
+.ideas button {
+  padding: 6px 9px;
+  height: auto;
+  width: 100%;
+  white-space: normal;
+  color: var(--accent);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.menu .confirm {
+  background: #3158d6;
+  color: #fff;
+  justify-content: center;
+  height: 37px;
+}
+.menu .confirm:hover {
+  background: #1f43b2;
+}
+.menu .confirm:focus-visible {
+  outline-color: white;
+  outline-offset: -4px;
+}
+.menu .confirm svg {
+  color: inherit;
+  width: 16px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  button[aria-busy='true'] > svg {
+    animation: checking 1s linear 0.18s infinite;
+  }
+  @keyframes checking {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  .drop svg {
+    transition: transform 0.12s ease-out;
+  }
+}

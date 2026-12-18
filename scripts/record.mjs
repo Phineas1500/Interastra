@@ -4,6 +4,12 @@ import { chromium } from 'playwright'
 import { execFileSync } from 'node:child_process'
 import { strict as assert } from 'node:assert'
 import { resolve } from 'node:path'
+import { sceneHit } from '../src/companion/pipeline.ts'
+const cached = sceneHit({ id: 'sample-cone', scope: 'moment', at: 17, duration: 40, intent: '' })
+assert.ok(
+  cached?.scene?.kind === 'cone' && cached.frame,
+  'Prepare the 00:17 conic sample before recording.',
+)
 const browser = await chromium.launch({ headless: true, channel: 'chromium' })
 const size = { width: 1280, height: 800 }
 const ctx = await browser.newContext({
@@ -49,7 +55,21 @@ try {
   await point(p.locator('.main'))
   await p.locator('canvas.model').waitFor({ timeout: 120000 })
   assert.equal(await p.locator('.workspace').getAttribute('data-ready'), 'cached')
-  await pause(1300)
+  await pause(920)
+  const compare = p.getByRole('button', { name: 'Compare', exact: true })
+  await point(compare)
+  const reveal = p.getByRole('slider', { name: 'Reveal original lesson frame' })
+  await p.locator('.comparison img').evaluate((im) => im.decode())
+  await point(reveal, false)
+  const bounds = await reveal.boundingBox()
+  await p.mouse.down()
+  for (const part of [0.72, 0.31]) {
+    await p.mouse.move(bounds.x + bounds.width * part, bounds.y + bounds.height / 2, { steps: 26 })
+    await pause(280)
+  }
+  await p.mouse.up()
+  assert.ok(Math.abs(Number(await reveal.inputValue()) - 31) <= 2)
+  await point(compare)
   await point(p.getByRole('button', { name: 'Circle', exact: true }))
   await pause(1050)
   await point(p.getByRole('button', { name: 'Hyperbola', exact: true }))
@@ -72,7 +92,7 @@ try {
   await p.locator('.change input:enabled').waitFor({ timeout: 160000 })
   console.log('Live edit ms', Date.now() - sent, await p.locator('.reply').innerText())
   assert.equal(await p.locator('.measure strong').innerText(), 'Parabola')
-  await p.mouse.move(820, 530, { steps: 9 })
+  await p.mouse.move(790, 527, { steps: 9 })
   await pause(Math.max(3800, 23500 - (Date.now() - start)))
   await point(p.getByRole('button', { name: 'Lesson evidence' }))
   await pause(2350)

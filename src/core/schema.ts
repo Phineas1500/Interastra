@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { AccessAction } from './account.ts'
 z.config({ jitless: true })
 export const MODEL = 'gpt-6.3-astra'
 export const VERSION = 'interastra-1'
@@ -17,6 +18,8 @@ export const kinds = [
   'cone',
   'orbit',
   'network',
+  'softmax',
+  'regression',
   'matrix',
   'waves',
   'rotation',
@@ -86,6 +89,7 @@ export const scene = z.strictObject({
         'components',
         'training',
         'vectors',
+        'residuals',
       ]),
     )
     .max(9),
@@ -104,6 +108,7 @@ export type Analysis = z.infer<typeof analysis>
 export type Concept = z.infer<typeof concept>
 export type Change = z.infer<typeof change>
 export type Layer = Scene['layers'][number]
+const savedKey = z.string().regex(/^[a-f0-9]{64}$/)
 export const snapshot = z.strictObject({
   id: videoId,
   at: time,
@@ -111,9 +116,53 @@ export const snapshot = z.strictObject({
   scope: z.enum(['moment', 'whole', 'prepare', 'index']),
   intent: z.string().trim().max(600),
   fresh: z.boolean().optional(),
+  exact: z.boolean().optional(),
+  versionOf: savedKey.optional(),
   selected: concept.optional(),
 })
 export type Snapshot = z.infer<typeof snapshot>
+// These operations can read local data only. They cannot express a new job,
+// a rebuild, an arbitrary path or a prompt.
+export const savedRequest = z.discriminatedUnion('op', [
+  z.strictObject({ op: z.literal('count'), id: videoId }),
+  z.strictObject({
+    op: z.literal('offer'),
+    id: videoId,
+    at: time,
+    selected: concept.optional(),
+    duration: time.optional(),
+    exact: z.boolean().optional(),
+  }),
+  z.strictObject({ op: z.literal('list'), id: videoId, offset: z.int().nonnegative() }),
+  z.strictObject({
+    op: z.literal('versions'),
+    id: videoId,
+    key: savedKey,
+    offset: z.int().nonnegative(),
+  }),
+  z.strictObject({
+    op: z.literal('open'),
+    id: videoId,
+    at: time,
+    key: savedKey,
+  }),
+])
+export type SavedRequest = z.infer<typeof savedRequest>
+export const savedPageSize = 8
+export type SavedScene = {
+  at: number
+  key: string
+  scene: Scene
+  group?: { title: string; count: number; first: number; last: number }
+}
+export type SavedReply = {
+  count?: number
+  items?: SavedScene[]
+  match?: 'concept' | 'nearby'
+  title?: string
+  result?: Result
+  selected?: Concept
+}
 export const request = z.union([
   snapshot,
   z.strictObject({
@@ -128,6 +177,26 @@ export const request = z.union([
 export type RequestData = z.infer<typeof request>
 export const portable = z.strictObject({ format: z.literal('interastra/1'), at: time, scene })
 export type Result = {
+  playback?: boolean
+  videoReads?: {
+    start: number
+    end: number
+    fps?: number
+    width?: number
+    height?: number
+    frames: number
+    audio: boolean
+    // A player preview is sent with the first prompt, before optional video_read calls.
+    preview?: boolean
+    times?: number[]
+    partial?: boolean
+    audioEnd?: number
+  }[]
+  limitedPlayback?: boolean
+  av?: boolean
+  nativeAudio?: boolean
+  heardRange?: [number, number]
+  placement?: 'highlight' | 'section' | 'moment'
   source: 'live' | 'prepared' | 'cached' | 'example' | 'imported'
   mode: string
   at: number
@@ -146,6 +215,7 @@ export type Status = {
   job: string
   state: 'working' | 'done' | 'error' | 'paused'
   stage: string
+  action?: AccessAction
   result?: Result
 }
 export { fmt } from './format.ts'

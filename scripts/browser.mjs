@@ -6,14 +6,23 @@ import { strict as assert } from 'node:assert'
 const real = process.argv.includes('--youtube')
 const mock = process.argv.includes('--mock')
 if (real && mock) throw Error('Choose a single browser mode')
-let service
+const checkSaved = process.argv.includes('--saved')
+let service, savedFixture
 if (mock) {
-  const { mockCompanion } = await import('./mock.ts')
-  service = await mockCompanion()
+  const api = await import('./mock.ts')
+  if (checkSaved) savedFixture = api.savedFixture()
+  service = await api.mockCompanion(savedFixture)
 }
 const requested = process.argv[2] === '--video'
 const id = mock ? 'interastra1' : requested ? process.argv[3] : 'rHLEWRxRGiM'
 const at = mock ? 17 : requested ? Number(process.argv[4]) : 135
+assert.match(id, /^[\w-]{11}$/)
+assert.ok(Number.isFinite(at) && at >= 0, 'A valid timestamp is required')
+if (!real && !mock && !existsSync(resolve('.interastra/cache/yt-' + id + '.mp4'))) {
+  throw Error(
+    'The local watch fixture needs a cached full video. For a cached excerpt use --youtube --window.',
+  )
+}
 const fixture = createServer((req, res) => {
   const u = new URL(req.url, 'http://127.0.0.1:47632')
   if (u.pathname === '/video') {
@@ -44,7 +53,8 @@ const fixture = createServer((req, res) => {
  body{margin:0 auto;padding:26px;max-width:1100px;font:15px Arial;color:#111;background:white}
  html[dark] body{background:#0f0f0f;color:white}
  #movie_player{aspect-ratio:16/9}video{width:100%;height:100%;background:black}
- #above-the-fold{display:block}#top-level-buttons-computed{display:flex;align-items:center;justify-content:end}
+ /* Like YouTube, isolate the actions from the fixed experiment above the player. */
+ #above-the-fold{display:block;isolation:isolate}#top-level-buttons-computed{display:flex;align-items:center;justify-content:end}
  button{font:500 14px Arial;background:#8882;color:inherit;border:0;border-radius:22px;height:36px;padding:0 16px}
  h2{font-size:22px}p{color:#89939e} </style>
  <body><ytd-watch-flexy><div id="movie_player"><video class="html5-main-video" controls muted></video></div>
@@ -67,19 +77,23 @@ const dir = resolve('dist', mock ? 'mock' : real ? 'extension' : 'testing')
 const ctx = await chromium.launchPersistentContext('', {
   headless: !process.argv.includes('--window'),
   channel: 'chromium',
+  // Let embedded frames receive the page's color scheme. Playwright's default
+  // emulation forces every frame to use light mode independently of its host.
+  colorScheme: null,
   deviceScaleFactor: process.argv.includes('--window') ? 2 : 1,
   viewport: { width: 1360, height: 940 },
   args: [
     '--disable-extensions-except=' + dir,
     '--load-extension=' + dir,
     '--autoplay-policy=no-user-gesture-required',
+    '--mute-audio',
   ],
 })
 const p = ctx.pages()[0]
 const output = resolve('docs/screenshots')
 const shot = async (tag) => p.screenshot({ scale: 'css', path: join(output, tag + '.png') })
 let panel
-try {
+async function exerciseExtension() {
   const worker = ctx.serviceWorkers()[0] || (await ctx.waitForEvent('serviceworker'))
   console.log('Worker ready', worker.url().startsWith('chrome-extension:'))
   p.on('pageerror', (e) => {
@@ -89,15 +103,24 @@ try {
     if (m.type() === 'error' && (!real || m.text().includes('Interastra')))
       console.log('error', m.text().slice(0, 100))
   })
+  // Buffer the earlier scene for the paused seek in the saved-scene test.
+  const expected = process.argv.indexOf('--expect-at')
+  const cue = Math.max(
+    0,
+    Math.floor(
+      checkSaved ? Math.min(at - 10, expected >= 0 ? Number(process.argv[expected + 1]) - 2 : at) : at,
+    ),
+  )
   await p.goto(
     (real ? 'https://www.youtube.com' : 'http://127.0.0.1:47632') +
       '/watch?v=' +
       id +
-      (real ? '&t=' + Math.floor(at) + 's' : ''),
+      (real ? '&t=' + cue + 's' : ''),
     { waitUntil: 'domcontentloaded', timeout: 60000 },
   )
   const button = p.locator('#interastra-button')
-  await button.waitFor({ timeout: 18000 })
+  // The extension intentionally stays hidden while a pre-roll ad is playing.
+  await button.waitFor({ timeout: real ? 75000 : 18000 })
   const v = p.locator('#movie_player video.html5-main-video').first()
   if (!real) {
     for (let i = 0; i < 6; i++) {
@@ -168,7 +191,12 @@ try {
   )
   await button.scrollIntoViewIfNeeded()
   const pos = await button.boundingBox()
-  console.log('Button', pos, 'time', await v.evaluate((v) => v.currentTime))
+  const actual = await v.evaluate((v) => v.currentTime)
+  console.log('Button', pos, 'time', actual)
+  assert.ok(
+    Math.abs(actual - at) < 0.15,
+    'Seek did not reach the requested moment. Stopped before analysis.',
+  )
   await shot((real ? 'youtube-button-' : 'fixture-button-') + at)
   if (!real) {
     await p.evaluate(() => document.documentElement.removeAttribute('dark'))
@@ -196,14 +224,13 @@ try {
       document.querySelector('#top-level-buttons-computed > #interastra-button'),
     )
     await button.click({ position: { x: pos.width - 14, y: 18 } })
-    for (let i = 0; i < 3; i++) await p.keyboard.press('ArrowDown')
+    for (let i = 0; i < 5; i++) await p.keyboard.press('ArrowDown')
     await p.keyboard.press('Enter')
     await p.waitForTimeout(160)
     await shot('preparation-settings')
-    const m = await p.evaluate(() =>
-      document.querySelector('#interastra-button').getBoundingClientRect().toJSON(),
-    )
-    await p.mouse.click(m.right - 140, m.top - 8 - 8 - 36 - 3 - 17)
+    // Choose the second preparation option from the focused Off setting.
+    await p.keyboard.press('ArrowDown')
+    await p.keyboard.press('Enter')
     await p.waitForTimeout(300)
     assert.equal(
       await worker.evaluate(
@@ -229,6 +256,10 @@ try {
     assert.ok(jobs.some((k) => k.startsWith('warm')))
     console.log('Opt-in persisted on return')
   }
+  if (checkSaved) {
+    const { exerciseSaved } = await import('./saved.mjs')
+    return exerciseSaved({ p, v, button, shot, at, id, mock: savedFixture, real })
+  }
   const before = performance.now()
   if (process.argv.includes('--custom')) {
     await button.click({ position: { x: pos.width - 14, y: 18 } })
@@ -248,8 +279,12 @@ try {
   }
   if (!panel) throw Error('No workspace iframe')
   await panel
-    .locator('.workspace[data-ready], .loading:has-text("Experiment paused"), .notice')
+    .locator(
+      '.workspace[data-ready], .loading:has-text("Experiment paused"), .notice, .savedActions, .savedPicker .savedFoot',
+    )
     .waitFor({ timeout: 190000 })
+  if (await panel.locator('.savedPicker').count())
+    throw Error('A saved scene is available. Use --saved to test the chooser without generating.')
   console.log(
     'Click to render',
     Math.round(performance.now() - before),
@@ -271,9 +306,41 @@ try {
     await panel.locator('.controls').boundingBox(),
   )
   const tag = (real ? 'youtube-' : 'fixture-') + at
+  await panel.evaluate(() => document.fonts.ready)
   await shot(tag)
   assert.equal(await panel.locator('canvas.model').count(), 1)
+  if (mock) {
+    const sceneTheme = (dark) =>
+      panel.waitForFunction(
+        (expected) => matchMedia('(prefers-color-scheme: dark)').matches === expected,
+        dark,
+        { timeout: 2500 },
+      )
+    await sceneTheme(true)
+    await p.evaluate(() => document.documentElement.removeAttribute('dark'))
+    await sceneTheme(false)
+    await p.evaluate(() => document.documentElement.setAttribute('dark', ''))
+    await sceneTheme(true)
+    console.log('Embedded controls followed watch-page theme changes')
+  }
   if (process.argv.includes('--verify-source')) {
+    const compare = panel.getByRole('button', { name: 'Compare', exact: true })
+    if (await panel.locator('.source img').count()) {
+      await compare.click()
+      await panel.locator('.comparison img').evaluate((im) => im.decode())
+      const slider = panel.getByRole('slider', { name: 'Reveal original lesson frame' })
+      await slider.press('ArrowLeft')
+      assert.equal(await slider.inputValue(), '49')
+      await panel.locator('.comparison .divider').waitFor({ state: 'visible' })
+      // Wait for the extension frame to be composited into the watch page.
+      await panel.evaluate(
+        () => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok()))),
+      )
+      await shot(tag + '-comparison')
+      await slider.press('Escape')
+      assert.equal(await compare.getAttribute('aria-pressed'), 'false')
+      console.log('Source frame comparison passed')
+    }
     await panel.getByRole('button', { name: 'Lesson evidence' }).click()
     console.log('Source details', await panel.locator('.drawer small').allInnerTexts())
     await panel.getByRole('button', { name: 'Close', exact: true }).click()
@@ -356,7 +423,7 @@ try {
     await panel.getByRole('button', { name: 'Play simulation' }).click()
     await p.waitForTimeout(550)
     await panel.getByRole('button', { name: 'Pause simulation' }).click()
-  } else await panel.locator('input[type=range]').first().press('ArrowLeft')
+  } else await panel.locator('.range input[type=range]').first().press('ArrowLeft')
   await shot(tag + '-changed')
   await panel.getByRole('button', { name: /Back to/ }).click()
   await p.locator('#interastra-view').waitFor({ state: 'detached', timeout: 3000 })
@@ -388,7 +455,7 @@ try {
     )
     assert.ok(field, 'Custom prompt is missing')
     const customButtons = ax.slice(ax.indexOf(field) + 1).filter((n) => n.role?.value === 'button')
-    const ideas = customButtons.findIndex((n) => n.name?.value?.startsWith('Explore ·'))
+    const ideas = customButtons.findIndex((n) => n.name?.value?.startsWith('Explore at '))
     console.log('Grounded suggestions', ideas)
     assert.ok(ideas > 0 && ideas <= 3)
     await p.keyboard.press('Tab')
@@ -405,11 +472,11 @@ try {
     await p.keyboard.press('Escape')
     await unchanged('closing custom request')
     assert.equal(await p.locator('#interastra-view').count(), 0)
-    await chooseOption(3)
+    await chooseOption(5)
     await p.keyboard.press('ArrowDown')
     await p.keyboard.press('Enter')
     await p.waitForTimeout(1600)
-    await chooseOption(3)
+    await chooseOption(5)
     await shot('youtube-preparation')
     assert.ok((await accessibility()).some((n) => n.name?.value === 'Media cached on this device'))
     await p.keyboard.press('ArrowUp')
@@ -440,6 +507,9 @@ try {
       'Suggestions, keyboard selection, cache status, revoking preparation and theater mode passed',
     )
   }
+}
+try {
+  await exerciseExtension()
 } catch (e) {
   await shot('diagnostic')
   console.error(
