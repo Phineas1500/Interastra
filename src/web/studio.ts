@@ -308,25 +308,31 @@ async function start(pos: Position, exact: boolean, fresh: boolean) {
       : paused
         ? 'Generation is paused'
         : 'Couldn’t build this experiment'
-    statusText(msg)
+    statusText(
+      blocked
+        ? 'YouTube didn’t provide a copy to analyze. No model request was made. Try a prepared lesson here, or use the extension for this video.'
+        : msg,
+    )
     if (media.video) media.video.controls = true
     actions.replaceChildren()
     if (blocked) {
       actions.append(
-        btn('Get the Chrome extension', extension, 'make'),
+        btn('Try a lesson', pickLesson, 'make'),
         btn('Open a video file', upload, 'quiet'),
-        outbound('Open on YouTube', watchLink(pos)),
+        btn('Get the Chrome extension', extension, 'quiet'),
       )
     } else if (!paused) actions.append(btn('Try again', () => void start(pos, exact, fresh), 'make'))
-    actions.append(
-      btn(before ? 'Return to the experiment' : 'Try an example', () => previous(before), 'quiet'),
-    )
+    if (before || !blocked)
+      actions.append(
+        btn(before ? 'Return to the experiment' : 'Try an example', () => previous(before), 'quiet'),
+      )
   } finally {
     if (job === running) job = undefined
     status()
   }
 }
 function enter() {
+  if (!link.value.trim()) return pickLesson()
   try {
     const pos = parseLesson(link.value)
     notify('validation', '')
@@ -461,7 +467,7 @@ button('saved').onclick = () => {
 }
 button('privacy').onclick = privacy
 button('help').onclick = info
-button('pickLesson').onclick = () => {
+function pickLesson() {
   const box = dialog('Try a lesson')
   box.append(
     el(
@@ -477,6 +483,7 @@ button('pickLesson').onclick = () => {
       () => {
         const url = new URL(watchLink(lesson.base))
         url.searchParams.delete('t')
+        if (!work.hidden) home()
         link.value = url.href
         notify('validation', '')
         close()
@@ -502,6 +509,7 @@ button('pickLesson').onclick = () => {
     ),
   )
 }
+button('pickLesson').onclick = pickLesson
 document.querySelector<HTMLButtonElement>('.chrome')!.onclick = extension
 document.querySelector<HTMLButtonElement>('.fileAction')!.onclick = upload
 const ret = document.querySelector<HTMLButtonElement>('.backHome')!

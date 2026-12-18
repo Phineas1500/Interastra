@@ -223,6 +223,12 @@ h1 em {
   font-weight: 540;
   padding: 8px;
 }
+#linkHelp {
+  font-size: 14px;
+  line-height: 1.45;
+  margin-top: 6px;
+  color: var(--secondary);
+}
 #availability {
   max-width: 360px;
   margin-top: 12px;
@@ -597,6 +603,7 @@ body[data-view='lab'] .wordmark img {
 #playerMount {
   background: #12151b;
   color: #e6eafa;
+  width: 100%;
   aspect-ratio: 16/9;
   display: grid;
   align-items: center;
@@ -665,7 +672,32 @@ body[data-view='lab'] .wordmark img {
 .comparingVideo #fullStage .controls {
   grid-column: 1;
   grid-row: 2;
-  max-height: 338px;
+  overflow: visible;
+  --space: 14px;
+  --gutter: 19px;
+}
+@media (min-width: 841px) and (min-height: 660px) {
+  .comparingVideo #source {
+    position: sticky;
+    top: 16px;
+  }
+}
+@media (min-width: 1100px) {
+  .comparingVideo #fullStage .controls:has(.range + .range) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 24px;
+    align-items: end;
+  }
+  .comparingVideo #fullStage .controls > :not(.range) {
+    grid-column: 1/-1;
+  }
+  .comparingVideo #fullStage .discover {
+    margin-bottom: 0;
+  }
+  .comparingVideo #fullStage .layers {
+    grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  }
 }
 .comparingVideo #fullStage .pad {
   aspect-ratio: 16/9;
@@ -697,10 +729,6 @@ body[data-view='lab'] .wordmark img {
   align-items: center;
   gap: 10px 14px;
   flex-wrap: wrap;
-}
-#jobActions a {
-  width: 100%;
-  margin-top: 8px;
 }
 .pulse {
   width: 29px;

@@ -137,8 +137,23 @@ async function checkShare() {
   assert.equal(starts, n)
   log('sharing', { crossBrowser: true, reload: true, revoke: true })
 }
+async function comparisonLayout() {
+  const layout = await $('#fullStage .controls').evaluate((n) => ({
+    width: innerWidth,
+    clipped: n.scrollHeight > n.clientHeight + 1,
+    wider: document.documentElement.scrollWidth > innerWidth,
+    playerFits: document.querySelector('#playerMount').getBoundingClientRect().right <= innerWidth,
+    sliderRows: new Set(
+      [...n.querySelectorAll('.range')].map((row) => row.getBoundingClientRect().bottom),
+    ).size,
+    sliders: n.querySelectorAll('.range').length,
+  }))
+  assert.ok(!layout.clipped && !layout.wider && layout.playerFits, JSON.stringify(layout))
+  if (layout.width >= 1100 && layout.sliders === 4) assert.ok(layout.sliderRows <= 2)
+}
 async function checkPlayer(play = false) {
   if (await $('#source').isHidden()) await press('#compare')
+  await comparisonLayout()
   if (await $('#sourceModes').isVisible()) await btn('Video')
   const frame = $('#playerMount iframe')
   assert.ok((await frame.getAttribute('src')).startsWith('https://player.interastra.dev/?v='))
@@ -182,12 +197,23 @@ async function checkPlayer(play = false) {
   log('player', { ready, advances, at: await $('#when').inputValue(), note: await text('#embedNote') })
   assert.ok(ready || /unavailable|loading|couldn’t play/.test(await text('#embedNote')))
   if (use('play')) assert.ok(advances, 'The embed must report real playback progress')
+  if (use('gallery')) {
+    const initial = page.viewportSize()
+    for (const width of [1100, 840, 390, 320]) {
+      await page.setViewportSize({ width, height: 820 })
+      await paint()
+      await comparisonLayout()
+    }
+    await page.setViewportSize(initial)
+    log('compare widths', [1100, 840, 390, 320])
+  }
   await press('#compare')
 }
 async function checkStill(name = 'reference') {
   if (await $('#source').isHidden()) await press('#compare')
   const frame = $('#playerMount img')
   await frame.waitFor()
+  await comparisonLayout()
   const [width, height] = await frame.evaluate(async (n) => {
     await n.decode()
     return [n.naturalWidth, n.naturalHeight]
@@ -272,6 +298,10 @@ async function throttle() {
   log('throttle', { starts, saved: true, reads })
 }
 async function smoke() {
+  await submit('')
+  assert.equal(await $('#dialogBody .openItem').count(), catalog.length)
+  await close()
+  assert.equal(starts, 0)
   for (let i = 0; i < 4; i++) {
     await $('#subjects button').nth(i).click()
     assert.match(await text('#credit'), /Pre-generated with Astra/)
@@ -491,8 +521,24 @@ async function live() {
     return
   }
   if (use('blocked')) {
-    await runJob('blocked', () => submit('https://youtu.be/d8IDtE-Ea0o?t=202'))
-    await press('.backHome')
+    const [quota] = await Promise.all([
+      page.waitForResponse((r) => starts === 1 && r.url() === site + '/api/connection', {
+        timeout: 90000,
+      }),
+      runJob('blocked', () => submit('https://youtu.be/d8IDtE-Ea0o?t=202')),
+    ])
+    const { calls } = await quota.json()
+    assert.equal(calls, first.calls)
+    await press('#jobActions .make')
+    assert.equal(await $('#dialogBody .openItem').count(), catalog.length)
+    await close()
+    assert.ok(await $('#pending.failed').isVisible())
+    await press('#jobActions .make')
+    await $('#dialogBody .openItem').nth(1).click()
+    assert.equal(await $('#link').inputValue(), root)
+    assert.ok(await $('#link').isVisible())
+    assert.equal(starts, 1)
+    log('recovery', { chosen: 'lesson', extraJobs: starts - 1, modelCalls: calls - first.calls })
   }
   if (use('file')) {
     await press('.fileAction')
@@ -513,7 +559,8 @@ async function live() {
   if (use('generate')) {
     const stamp = args.find((a) => /^--at=\d+$/.test(a))?.slice(5) || '0'
     const url = root + '&t=' + stamp + 's'
-    await runJob('generate-' + stamp, () => submit(url))
+    const picked = use('blocked') && !use('file') && stamp === '0'
+    await runJob('generate-' + stamp, () => (picked ? press('#startForm .make') : submit(url)))
     await checkStill()
     assert.match(await text('#originLine'), /Frames \+ audio/)
     log('liveControl', await change('#fullStage'))

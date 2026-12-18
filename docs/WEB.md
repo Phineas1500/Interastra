@@ -28,7 +28,7 @@ The embedded [YouTube player](https://developers.google.com/youtube/iframe_api_r
 
 For repeat openings, the public service can reuse decoded samples of the same full, server-held YouTube source for up to 15 minutes. The memory cache holds at most 32 MiB and 512 items. A different file fingerprint, timestamp, clip length, crop or size needs a new decode. Browser files and player captures never enter this cache. The model still receives the original evidence and can request more.
 
-YouTube required human verification for direct retrieval from the Oracle host during testing. Six authorized sources were prepared separately, including the four example lessons. Web tests using these files were fresh model generations. They do not establish that the server can retrieve an arbitrary new YouTube URL. A retrieval failure offers the Chrome extension and an authorized file before any model request. No login cookies are copied to the server.
+YouTube required human verification for direct retrieval from the Oracle host during testing. Six authorized sources were prepared separately, including the four example lessons. Web tests using these files were fresh model generations. They do not establish that the server can retrieve an arbitrary new YouTube URL. A retrieval failure offers **Try a lesson** without installation, an authorized file and the Chrome extension before any model request. Submitting an empty link also opens the lesson picker. No login cookies are copied to the server.
 
 For a file you control, select **Open a video file** in desktop Chrome or Edge. Review what will be sent, then select **Choose video and start**. Keep the tab open. The browser supplies samples and the original file stays local. You can compare the original while the file is open. File-based experiments are excluded from public links.
 
@@ -75,6 +75,19 @@ In a separate clean Chrome session, every **Try a lesson** choice filled the inp
 
 The lower softmax cost reflects cached API input tokens. The slowest run spent 2.767 seconds sampling and 19.281 seconds on two model requests. It made no additional audio or frame reads. The first run used Chrome Secure DNS. With system DNS a fresh Transformers click took 12.914 seconds and a new Fourier click took 13.916 seconds. Each used one request. The original source frame, sharing, revocation, reloading and a duplicate prompt all worked.
 
+### After adding sample reuse
+
+The next two runs used different clean Chrome profiles after deploying the sample cache. Both started at 0:00 with system DNS and used the same prepared sources. The first profile started with an empty decode cache. The second could reuse the source samples. All eight clicks produced new experiments, each with one model request, 16 frames, audio, comparison, an interactive control and a saved copy. No scene was retrieved from a result cache. The synthetic media check verified byte-identical model inputs before and after sample reuse.
+
+| Lesson | First click | Second profile | First sampling | Reused sampling |
+| --- | ---: | ---: | ---: | ---: |
+| Orbits | 13.429 s | 9.832 s | 4,172 ms | 10 ms |
+| Transformers | 13.399 s | 8.865 s | 4,789 ms | 14 ms |
+| Fourier series | 13.394 s | 10.365 s | 2,713 ms | 18 ms |
+| Waves | 14.411 s | 11.411 s | 3,481 ms | 16 ms |
+
+The median click-to-interactive time went from 13.414 to 10.099 seconds. Sampling measures the server’s opening survey alone. Model time also varied. The eight runs cost $0.2797 together, with provider input-cache hits. The same number of input tokens reached Astra in each pair. The live Fourier comparison showed the two nonconstant terms summing to 0.637 at the center, consistent with 2/π. Timing a larger set of new sources could yield different results.
+
 ### Other checks
 
 - Compared all seven logits with the sampled video frame. Lowering temperature to zero selected the largest logit. All four pre-generated models changed in response to slider input.
@@ -83,6 +96,8 @@ The lower softmax cost reflects cached API input tokens. The slowest run spent 2
 - Tested the actual static assets with API requests blocked in Chrome. The four examples still opened at 320, 390, 768, 1024 and 1440 CSS pixels. These are simulated viewport widths. Physical phones and other browser engines were not tested.
 - The embedded Fourier lesson reported playback progress from 0:37. On two other lessons, deep seeks returned [YouTube player error 5](https://developers.google.com/youtube/iframe_api_reference#onError). Starting playback from zero worked. The recovery control kept 3:15 selected while the restarted player advanced past one second.
 - For the [unstaged MIT link](https://www.youtube.com/watch?v=d8IDtE-Ea0o&t=202s), the website offered alternatives in 1.881 seconds with no model call. The public ZIP downloaded through the website matched the local build byte-for-byte and connected in a fresh Chrome profile before and after a restart. The extension generated the experiment using samples from the authorized open tab.
+- On the updated website, the same link returned in 2.363 seconds with no change to the browser’s request count. Selecting the prepared Transformers lesson directly from that screen filled the form without starting another job. Clicking **Make interactive** generated a fresh softmax experiment in 5.816 seconds with decoded samples available. Compare, saved controls, sharing and revocation passed. The live Fourier player and its controls fit at 1100, 840, 390 and 320 CSS pixels.
+- A final clean profile generated an orbit from a local file in 13.422 seconds. The same browser opened 7:24 in 15.929 seconds and generated an 8:42 regression in 15.415 seconds. A natural-language edit changed the slope to 2 in 2.666 seconds. Saved restored the edited value.
 
 ## Build and operational checks
 
@@ -100,6 +115,7 @@ To prepare an authorized source from the operator’s machine, use `npm run stag
 | `npm run qa:web -- --paused` | Checks example access and the pause response while the operator has generation paused. |
 | `npm run qa:web -- --generate --share --compare` | Uses the live allowance for a fresh 0:00 experiment. Tests a temporary share, comparison and duplicate prompt. |
 | `npm run qa:web -- --lessons` | Generates and reopens each lesson from the picker using the live allowance. Add `--only=fourier` to limit it to one choice. |
+| `npm run qa:web -- --blocked --generate --share` | Checks the currently unavailable source and takes the picker path to a live generation. This assumes the first link is still unavailable on the host. Both links can use the live allowance if availability changes. |
 | `npm run qa:web -- --generate --at=444 --moment --edit` | Uses the live allowance for the timestamp, explicit 8:42 moment and edit. |
 | `npm run qa:web -- --file` | Uses the live allowance for a local video and tests privacy and playback. |
 | `npm run qa:web:extension` | Downloads the public ZIP, checks the hash, installs it and restarts Chrome. Adding `-- --generate` requests a real experiment. |
