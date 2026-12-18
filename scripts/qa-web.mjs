@@ -1,6 +1,6 @@
-// Real deployed endpoints only. Without --generate, --file, --edit or --blocked
-// this exercises examples, browser persistence and a revocable share. --paused
-// additionally checks that the server is paused before trying to generate.
+// The default checks examples, browser persistence and a revocable share.
+// Explicit --lessons, --generate, --moment, --file, --edit and --blocked
+// checks can use the live allowance. --paused checks the pause first.
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
@@ -9,6 +9,8 @@ import { createHash } from 'node:crypto'
 import { catalog } from '../src/web/examples.ts'
 const args = process.argv.slice(2)
 const use = (opt) => args.includes('--' + opt)
+const only = args.find((a) => a.startsWith('--only='))?.slice(7)
+if (only !== undefined) assert.ok(use('lessons') && catalog.some((item) => item.slug === only))
 const site = 'https://interastra.dev'
 const outputs = resolve('docs/screenshots/web')
 mkdirSync(outputs, { recursive: true })
@@ -182,7 +184,7 @@ async function checkPlayer(play = false) {
   if (use('play')) assert.ok(advances, 'The embed must report real playback progress')
   await press('#compare')
 }
-async function checkStill() {
+async function checkStill(name = 'reference') {
   if (await $('#source').isHidden()) await press('#compare')
   const frame = $('#playerMount img')
   await frame.waitFor()
@@ -198,7 +200,7 @@ async function checkStill() {
     false,
   )
   log('comparison', { width, height, stored: false })
-  await shot('reference')
+  await shot(name)
   await press('#compare')
 }
 async function recovery() {
@@ -388,10 +390,12 @@ async function runJob(name, trigger) {
   assert.ok(!first.paused, 'Live generation is disabled')
   const n = starts
   const before = reads
+  const stages = new Set()
   let report
   const watch = async (r) => {
     if (![site + '/api/start', site + '/api/poll'].includes(r.url())) return
     const j = await r.json().catch(() => null)
+    if (j?.state === 'working' && j.stage) stages.add(j.stage)
     if (j && j.state && j.state !== 'working')
       report = {
         state: j.state,
@@ -436,6 +440,7 @@ async function runJob(name, trigger) {
   page.off('response', watch)
   assert.equal(starts, n + 1)
   log(name, { elapsed, reads: reads - before, ...report })
+  if (stages.size) log('stages', [...stages])
   await shot(name)
   if (name === 'blocked') {
     assert.equal(await text('#jobTitle'), 'This lesson needs another source')
@@ -466,6 +471,25 @@ async function runJob(name, trigger) {
   assert.equal(await text('#save'), 'Saved')
 }
 async function live() {
+  if (use('lessons')) {
+    for (const [i, entry] of catalog.entries()) {
+      if (only && entry.slug !== only) continue
+      await press('#pickLesson')
+      await $('#dialogBody .openItem').nth(i).click()
+      const url = new URL(await $('#link').inputValue())
+      assert.equal(url.searchParams.get('v'), entry.base.id)
+      assert.equal(url.searchParams.has('t'), false)
+      await runJob('fresh-' + entry.slug, () => press('#startForm .make'))
+      assert.match(await text('#originLine'), /Frames \+ audio/)
+      await checkStill('fresh-source-' + entry.slug)
+      log('interactive', await change('#fullStage'))
+      await saveAndCompare()
+      await press('.backHome')
+    }
+    assert.equal(starts, only ? 1 : catalog.length)
+    assert.equal(Number(await text('#savedCount')), starts)
+    return
+  }
   if (use('blocked')) {
     await runJob('blocked', () => submit('https://youtu.be/d8IDtE-Ea0o?t=202'))
     await press('.backHome')
@@ -536,14 +560,18 @@ async function live() {
 }
 let first
 try {
-  const r = page.waitForResponse((r) => r.url() === site + '/api/connection')
-  await page.goto(site, { waitUntil: 'domcontentloaded' })
-  first = await (await r).json()
+  const [r] = await Promise.all([
+    page.waitForResponse((response) => response.url() === site + '/api/connection'),
+    page.goto(site, { waitUntil: 'domcontentloaded' }),
+  ])
+  first = await r.json()
   await $('#homeStage .model').waitFor()
   log('site', { chrome: browser.version(), ...first })
   if (
     use('paused') ||
-    !args.some((a) => ['--generate', '--blocked', '--file', '--edit', '--moment'].includes(a))
+    !args.some((a) =>
+      ['--lessons', '--generate', '--blocked', '--file', '--edit', '--moment'].includes(a),
+    )
   )
     await smoke()
   if (use('paused')) await paused()
@@ -551,18 +579,14 @@ try {
   await live()
   assert.deepEqual(errors, [])
 } catch (e) {
-  log('failure', {
-    title: await $('#jobTitle')
-      .textContent()
-      .catch(() => ''),
-    message: await $('#jobStatus')
-      .textContent()
-      .catch(() => ''),
-    answer: await $('#answer')
-      .textContent()
-      .catch(() => ''),
-    errors,
-  })
+  const state = await page
+    .evaluate(() => ({
+      title: document.getElementById('jobTitle')?.textContent,
+      message: document.getElementById('jobStatus')?.textContent,
+      answer: document.getElementById('answer')?.textContent,
+    }))
+    .catch(() => ({}))
+  log('failure', { ...state, errors })
   await shot('error').catch(() => {})
   throw e
 } finally {

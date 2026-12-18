@@ -60,7 +60,20 @@ December 18, 2026 UTC. Chrome for Testing 160 on macOS, a fresh website profile,
 
 Costs use API-reported input, cache, cache-write and output counts at the [published standard rates](https://developers.openai.com/api/docs/models/gpt-6.3-astra). They exclude the service’s internal reservation margin. The local retest had a prompt-cache hit. The first local experiment took 14.407 seconds and cost $0.1181. The retest also verified a fix for hidden local playback controls. Both generated a new experiment.
 
-Other checks included the following.
+### From the lesson picker
+
+In a separate clean Chrome session, every **Try a lesson** choice filled the input with an untimed link. Each **Make interactive** click started at 0:00 and used a new model response, 16 frames and audio from the prepared source. The result opened beside its 960×540 reference image, responded to a control and restored the setting from Saved. The four choices used five API requests in total. These are individual runs and other clicks may select a different example or need another pass.
+
+| Lesson | Selected experiment | Time to controls | Requests | Token cost |
+| --- | --- | ---: | ---: | ---: |
+| Orbits | Equal areas at 3:10 | 14.914 s | 1 | $0.1455 |
+| Transformers | Softmax at 25:35 | 13.398 s | 1 | $0.0152 |
+| Fourier series | Cosine coefficients at 15:35 | 22.996 s | 2 | $0.1895 |
+| Waves | Single-slit diffraction at 52:16 | 16.411 s | 1 | $0.1536 |
+
+The lower softmax cost reflects cached API input tokens. The slowest run spent 2.767 seconds sampling and 19.281 seconds on two model requests. It made no additional audio or frame reads. The first run used Chrome Secure DNS. With system DNS a fresh Transformers click took 12.914 seconds and a new Fourier click took 13.916 seconds. Each used one request. The original source frame, sharing, revocation, reloading and a duplicate prompt all worked.
+
+### Other checks
 
 - Compared all seven logits with the sampled video frame. Lowering temperature to zero selected the largest logit. All four pre-generated models changed in response to slider input.
 - Reopened a generated experiment through its duplicate prompt without another generation. Opened a shared snapshot in a fresh context, reloaded it, revoked the link from the creator’s browser and confirmed the link stopped working.
@@ -84,6 +97,7 @@ To prepare an authorized source from the operator’s machine, use `npm run stag
 | `npm run qa:web -- --gallery --play` | Checks live examples, saves, a temporary revoked link, playback and a separate API-outage simulation. No generation. |
 | `npm run qa:web -- --paused` | Checks example access and the pause response while the operator has generation paused. |
 | `npm run qa:web -- --generate --share --compare` | Uses the live allowance for a fresh 0:00 experiment. Tests a temporary share, comparison and duplicate prompt. |
+| `npm run qa:web -- --lessons` | Generates and reopens each lesson from the picker using the live allowance. Add `--only=fourier` to limit it to one choice. |
 | `npm run qa:web -- --generate --at=444 --moment --edit` | Uses the live allowance for the timestamp, explicit 8:42 moment and edit. |
 | `npm run qa:web -- --file` | Uses the live allowance for a local video and tests privacy and playback. |
 | `npm run qa:web:extension` | Downloads the public ZIP, checks the hash, installs it and restarts Chrome. Adding `-- --generate` requests a real experiment. |
