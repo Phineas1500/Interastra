@@ -33,7 +33,7 @@ import { available, discard, generate, reference, type Coverage } from './openai
 import { playback, playerInfo, type Playback } from './playback.ts'
 import { allowChoice, apiPrompt, indexFile, isOpening, rememberChoice } from './selection.ts'
 import { expandOpening, openingInstruction, openingReply } from './opening.ts'
-import { filePlayback } from './file-reader.ts'
+import { filePlayback, openingSamples } from './file-reader.ts'
 
 export function instruction(q: Snapshot, m: Pick<Media, 'duration' | 'audio' | 'playback'>) {
   const wide = q.scope === 'whole' || q.scope === 'index'
@@ -177,6 +177,7 @@ async function buildExperiment(
       // A quota pause between analysis and repair must retain the evidence.
       save(path, candidate)
       stage('Adjusting the controls and checking the model')
+      const repairStarted = Date.now()
       const correction = await generate(
         scene,
         'Repair a single rejected scene with the same lesson evidence. No new observation is available. Keep it faithful and simplify if needed. For a diagram, use one slider and bind a mark to its exact key with visibly different points and target geometry. ' +
@@ -190,6 +191,7 @@ async function buildExperiment(
         signal,
         metrics,
       )
+      metrics.repairMs = Date.now() - repairStarted
       return correction.value
     })
   } catch (e) {
@@ -351,7 +353,8 @@ export async function processLesson(
   const before = Date.now()
   if (!player && (isOpening(req) || web)) {
     stage('Reading the prepared lesson')
-    player = await filePlayback(m, signal, stage)
+    const samples = web && isOpening(req) ? openingSamples(m) : undefined
+    player = await filePlayback(m, signal, stage, samples)
   }
   const file = player ?? (await reference(m, signal))
   metrics.uploadMs = player ? 0 : Date.now() - before

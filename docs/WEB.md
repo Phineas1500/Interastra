@@ -26,6 +26,8 @@ These are genuine pre-generated Astra experiments with live controls. Each loads
 
 The embedded [YouTube player](https://developers.google.com/youtube/iframe_api_reference) provides playback and timing. Its cross-origin frames and audio are inaccessible to the website. The server checks its authorized source cache and attempts retrieval with yt-dlp, then samples the source with FFmpeg. Astra can request additional clips, frame rates, crops and resolutions through the video reader.
 
+For repeat openings, the public service can reuse decoded samples of the same full, server-held YouTube source for up to 15 minutes. The memory cache holds at most 32 MiB and 512 items. A different file fingerprint, timestamp, clip length, crop or size needs a new decode. Browser files and player captures never enter this cache. The model still receives the original evidence and can request more.
+
 YouTube required human verification for direct retrieval from the Oracle host during testing. Six authorized sources were prepared separately, including the four example lessons. Web tests using these files were fresh model generations. They do not establish that the server can retrieve an arbitrary new YouTube URL. A retrieval failure offers the Chrome extension and an authorized file before any model request. No login cookies are copied to the server.
 
 For a file you control, select **Open a video file** in desktop Chrome or Edge. Review what will be sent, then select **Choose video and start**. Keep the tab open. The browser supplies samples and the original file stays local. You can compare the original while the file is open. File-based experiments are excluded from public links.

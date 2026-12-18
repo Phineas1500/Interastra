@@ -105,12 +105,42 @@ try {
   }
   assert.ok(cases[0].ms < cases[1].ms * 0.6)
   const { localMedia } = await import('../src/companion/media.ts')
-  const { filePlayback } = await import('../src/hosted/file-reader.ts')
+  const { filePlayback, SampleCache } = await import('../src/hosted/file-reader.ts')
+  const { digest } = await import('../src/companion/process.ts')
   const signal = new AbortController().signal
   const source = await localMedia(input, 0, 0, signal)
-  const file = await filePlayback(source, signal, () => {})
-  await file.prime({ id: 'synthetic01', at: 0, scope: 'moment', duration: source.duration, intent: '' })
+  let hits = 0,
+    misses = 0
+  const cache = new (class extends SampleCache {
+    get(key) {
+      const value = super.get(key)
+      if (value) hits++
+      else misses++
+      return value
+    }
+  })()
+  const prime = async (m) => {
+    const file = await filePlayback(m, signal, () => {}, cache)
+    const start = performance.now()
+    await file.prime({ id: 'synthetic01', at: 0, scope: 'moment', duration: m.duration, intent: '' })
+    return { file, ms: Math.round(performance.now() - start) }
+  }
+  const { file, ms } = await prime(source)
   assert.ok(file.evidence.times.length >= 8 && file.evidence.audio.length)
+  assert.equal(hits, 0)
+  const expected = misses
+  assert.ok(expected > file.evidence.times.length)
+  const second = await prime(source)
+  assert.equal(hits, expected)
+  assert.equal(misses, expected)
+  assert.equal(digest(file.preview), digest(second.file.preview))
+  assert.deepEqual(second.file.evidence, file.evidence)
+  assert.notEqual(second.file.evidence, file.evidence)
+  console.log('Identical frames and audio across two jobs.', ms, 'ms cold,', second.ms, 'ms reused')
+  const replaced = await prime({ ...source, signature: 'replaced' })
+  assert.equal(digest(replaced.file.preview), digest(file.preview))
+  assert.equal(hits, expected)
+  assert.equal(misses, expected * 2)
   const follow = await file.read({
     type: 'video_read_call',
     execution: 'client',
@@ -125,6 +155,8 @@ try {
   assert.equal(follow.audio?.start_seconds, 4)
   assert.equal(Buffer.from(follow.audio.audio_url.split(',')[1], 'base64').length, 64044)
   assert.ok(!JSON.stringify(file.evidence).includes('base64'))
+  assert.equal(second.file.evidence.reads.length, file.evidence.reads.length - 1)
+  assert.equal(hits, expected)
   console.log(
     'Cancellation, state restoration, prepared survey and an independent cropped A/V read passed.',
   )

@@ -2,15 +2,62 @@
 // original available for frame-accurate follow-ups without first uploading a
 // lecture. Only decoded samples enter a request. All paths are server-owned.
 import { readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { decoder, localFormats, type Media, type Stage } from '../companion/media.ts'
-import { clean, Problem, run, temp } from '../companion/process.ts'
+import { cache, clean, digest, Problem, run, temp } from '../companion/process.ts'
 import { sampleRate, validStep, type ReadStep, type VideoInfo } from '../core/playback.ts'
 import { playback } from './playback.ts'
 
 const failed = () => new Problem('Could not read the prepared lesson. Check the media and retry.')
 
-export async function filePlayback(m: Media, signal: AbortSignal, stage: Stage) {
+// Only the server's authorized, full YouTube sources can share decodes.
+// The signature includes the inode, size and modification and change times.
+// Never retain a player response, browser file, prompt or generated result here.
+export class SampleCache {
+  readonly #entries = new Map<string, { bytes: Buffer; expiry: NodeJS.Timeout }>()
+  readonly #limit: number
+  #used = 0
+
+  constructor(limit = 32 * 1024 * 1024) {
+    this.#limit = limit
+  }
+  get(key: string) {
+    const item = this.#entries.get(key)
+    if (!item) return
+    this.#entries.delete(key)
+    this.#entries.set(key, item)
+    return item.bytes
+  }
+  #remove(key: string) {
+    const item = this.#entries.get(key)
+    if (!item) return
+    clearTimeout(item.expiry)
+    this.#used -= item.bytes.length
+    this.#entries.delete(key)
+  }
+  set(key: string, bytes: Buffer) {
+    if (!bytes.length || bytes.length > this.#limit || this.#entries.has(key)) return
+    while (this.#used + bytes.length > this.#limit || this.#entries.size >= 512) {
+      this.#remove(this.#entries.keys().next().value!)
+    }
+    const expiry = setTimeout(() => this.#remove(key), 15 * 60_000).unref()
+    this.#entries.set(key, { bytes, expiry })
+    this.#used += bytes.length
+  }
+}
+const shared = new SampleCache()
+
+export function openingSamples(m: Media) {
+  if (
+    !m.playback &&
+    !m.offset &&
+    dirname(m.file) === cache &&
+    /^yt-[\w-]{11}\.mp4$/.test(basename(m.file))
+  )
+    return shared
+}
+
+export async function filePlayback(m: Media, signal: AbortSignal, stage: Stage, samples?: SampleCache) {
   if (!m.file || m.playback || m.offset || !(m.duration > 0 && m.duration <= 86400)) throw failed()
   const meta = await run(
     'ffprobe',
@@ -46,6 +93,11 @@ export async function filePlayback(m: Media, signal: AbortSignal, stage: Stage) 
   const info: VideoInfo = { width, height, duration_seconds: m.duration, source_fps, has_audio: m.audio }
 
   async function sample(t: number, args: string[], name: string, cap: number) {
+    signal.throwIfAborted()
+    // Decode parameters include the exact crop, scale and audio sample count.
+    const key = samples && digest([m.signature, t, args, name, cap])
+    const hit = key && samples?.get(key)
+    if (hit) return hit
     const work = temp()
     try {
       const out = join(work, name)
@@ -56,7 +108,10 @@ export async function filePlayback(m: Media, signal: AbortSignal, stage: Stage) 
       )
       const bytes = statSync(out, { throwIfNoEntry: false })?.size
       if (result.code || !bytes || bytes > cap) throw failed()
-      return readFileSync(out)
+      const data = readFileSync(out)
+      signal.throwIfAborted()
+      if (key && (name !== 'clip.pcm' || data.length === cap)) samples?.set(key, data)
+      return data
     } finally {
       clean(work)
     }
