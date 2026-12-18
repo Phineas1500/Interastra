@@ -1,0 +1,24 @@
+# Managed by Interastra
+[Unit]
+Description=Interastra private source connection
+PartOf=interastra-source.service
+After=interastra-source.service
+StartLimitIntervalSec=0
+
+[Service]
+EnvironmentFile=/srv/interastra-source/current/peer.env
+# Match the original Tailscale peer before Docker could rewrite its address.
+# This can connect to just one local socket. It never accepts a destination.
+ExecStart=/usr/bin/setpriv --reuid=11004 --regid=11004 --clear-groups --no-new-privs /usr/bin/socat -T 225 TCP4-LISTEN:47639,bind=${PI_ADDRESS},range=${INTERASTRA_ORACLE}/32,reuseaddr,fork,max-children=8 UNIX-CONNECT:/run/interastra-source/socket/worker.sock
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+LimitNOFILE=64
+TasksMax=16
+Restart=always
+RestartSec=10

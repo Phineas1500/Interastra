@@ -6,7 +6,7 @@ import { pipeline } from 'node:stream/promises'
 import { fileURLToPath } from 'node:url'
 import { fetchYouTube } from '../companion/youtube.ts'
 import { clean, hosted, temp } from '../companion/process.ts'
-import { SourceAuth, sourceLimit, sourcePort, tailAddress, verificationKey } from './protocol.ts'
+import { SourceAuth, sourceLimit, verificationKey } from './protocol.ts'
 
 type FetchFile = (id: string, dir: string, signal: AbortSignal) => Promise<string>
 const fetchFile: FetchFile = (id, dir, signal) => fetchYouTube(id, dir, signal, undefined, true)
@@ -28,7 +28,7 @@ export function overMemory() {
 }
 
 export function sourceWorker(
-  peer: string,
+  peer: string | undefined,
   auth: SourceAuth,
   fetch: FetchFile = fetchFile,
   pressure = overMemory,
@@ -112,7 +112,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   if (!hosted || process.env.INTERASTRA_HOME !== '/tmp/worker' || process.getuid?.() === 0)
     throw Error('Use the isolated source container.')
   const auth = new SourceAuth(verificationKey(readFileSync('/run/verify.pub')))
-  sourceWorker(tailAddress(process.env.INTERASTRA_ORACLE), auth).listen(sourcePort, '0.0.0.0', () =>
+  // Only the restricted Tailscale listener can open the owner-only socket.
+  process.umask(0o077)
+  sourceWorker(undefined, auth).listen('/run/interastra-source/worker.sock', () =>
     console.log('Interastra source ready'),
   )
 }

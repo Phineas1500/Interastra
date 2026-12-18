@@ -52,7 +52,8 @@
     "qa:demo": "node scripts/demo-qa.mjs",
     "qa:report": "node scripts/reliability.mjs",
     "qa:opening:media": "node scripts/qa-opening-media.mjs",
-    "qa:demo:lesson": "node scripts/competition.mjs --demo"
+    "qa:demo:lesson": "node scripts/competition.mjs --demo",
+    "deploy:source": "node scripts/deploy-source.mjs"
   },
   "dependencies": {
     "@fontsource-variable/funnel-display": "5.3.1",

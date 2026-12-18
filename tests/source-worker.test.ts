@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test, after, type TestContext } from 'node:test'
 import { createHash, generateKeyPairSync } from 'node:crypto'
-import { createServer, type Server } from 'node:http'
+import { createServer, request as httpRequest, type Server } from 'node:http'
 import { once } from 'node:events'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -167,6 +167,48 @@ test('worker rejects arbitrary clients, malformed requests and replays without l
   const other = await serve(t, sourceWorker('100.64.0.2', auth(), undefined, free))
   assert.equal(await checkSource(other), false)
   assert.equal(readdirSync(scratch).length, 0)
+})
+
+test('Unix socket accepts only signed requests from the restricted listener', async (t) => {
+  const server = sourceWorker(
+    undefined,
+    auth(),
+    async () => {
+      throw Error('no download')
+    },
+    free,
+  )
+  const socketPath = join(dir, 'worker.sock')
+  server.listen(socketPath)
+  await once(server, 'listening')
+  t.after(() => {
+    server.close()
+    server.closeAllConnections()
+  })
+  function health(header: string) {
+    return new Promise<number | undefined>((ok, fail) => {
+      const req = httpRequest(
+        {
+          socketPath,
+          method: 'POST',
+          path: '/v1/health',
+          headers: { 'Content-Length': '0', 'X-Interastra-Source': header },
+        },
+        (res) => {
+          res.resume()
+          ok(res.statusCode)
+        },
+      )
+      req.once('error', fail)
+      req.end()
+    })
+  }
+  assert.equal(await health('invalid'), 403)
+  const signed = authorize(privateKey, 'health')
+  assert.equal(await health(signed), 204)
+  assert.equal(await health(signed), 403)
+  const tcp = await serve(t, sourceWorker(undefined, auth(), undefined, free))
+  assert.equal(await checkSource(tcp), false)
 })
 
 test('direct and cached sources require no fallback even on a new generation', async () => {

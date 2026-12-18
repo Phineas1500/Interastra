@@ -52,6 +52,10 @@ function verify(file) {
     text,
     /sk-(?:proj-)?[\w-]{36,}|\.workers\.dev|\.ts\.net|[a-f0-9]{64}|\/Users\/|127\.0\.0\.1|OPENAI_API_KEY|\/run\/secrets|[a-z]+-private\.pem/,
   )
+  assert.doesNotMatch(
+    text,
+    /INTERASTRA_SOURCE_DIR|\/run\/interastra-source|signing\.pem|X-Interastra-Source|-----BEGIN .*PRIVATE KEY-----|\b100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}\b/i,
+  )
 }
 for (const name of files) {
   const f = join(ext, name)
@@ -96,7 +100,7 @@ const { metafile } = await build({
   },
 })
 for (const k of Object.keys(metafile.inputs))
-  assert.doesNotMatch(k, /src\/(hosted|standalone|companion)\/|node_modules\/openai\//)
+  assert.doesNotMatch(k, /src\/(hosted|standalone|companion|source)\/|node_modules\/openai\//)
 const list = readdirSync(site)
 const file = (suffix) =>
   list.find((s) => s.startsWith('studio-') && s.endsWith(suffix)) ?? assert.fail('Missing ' + suffix)

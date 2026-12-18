@@ -1,0 +1,34 @@
+# Managed by Interastra
+[Unit]
+Description=Interastra private video source
+Requires=docker.service
+Wants=tailscaled.service network-online.target interastra-source-link.service
+After=docker.service tailscaled.service network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+RuntimeDirectory=interastra-source
+RuntimeDirectoryMode=0711
+ExecStartPre=/usr/bin/install -d -m 0700 -o 11004 -g 11004 /run/interastra-source/socket
+EnvironmentFile=/srv/interastra-source/current/peer.env
+# The Tailscale interface can come up a little after Docker at boot.
+ExecStartPre=/bin/sh -ec 'test "$(/usr/bin/tailscale ip -4)" = "$PI_ADDRESS"'
+ExecStart=/usr/bin/docker run --rm --init --pull never --name interastra-source \
+  --label app=interastra-source --network bridge \
+  --user 11004:11004 --cap-drop=ALL --security-opt=no-new-privileges --read-only \
+  --tmpfs /tmp:rw,nodev,nosuid,noexec,size=680m,mode=1777 \
+  --pids-limit 96 --cpus 1.25 --memory 1300m --ulimit nofile=512:512 \
+  --ulimit core=0:0 --ulimit fsize=335544320:335544320 --log-driver=none \
+  --mount type=bind,source=/srv/interastra-source/current/worker.mjs,target=/app/worker.mjs,readonly \
+  --mount type=bind,source=/srv/interastra-source/current/verify.pub,target=/run/verify.pub,readonly \
+  --mount type=bind,source=/run/interastra-source/socket,target=/run/interastra-source \
+  --env INTERASTRA_HOME=/tmp/worker \
+  interastra-media:20261212 node --max-old-space-size=128 /app/worker.mjs
+ExecStop=/usr/bin/docker stop --time 7 interastra-source
+SuccessExitStatus=143
+TimeoutStopSec=18
+Restart=always
+RestartSec=12
+
+[Install]
+WantedBy=multi-user.target
