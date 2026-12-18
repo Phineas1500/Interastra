@@ -7,16 +7,18 @@ import { cache, hosted, Problem, read, root, settings } from '../companion/proce
 // install has its own scene files, player metadata, jobs and repair drafts.
 // Server downloads and an explicitly selected, read-only example can be shared.
 export const demo = hosted && process.env.INTERASTRA_DEMO === '1'
-const visitors = new AsyncLocalStorage<string>()
+export type RequestOrigin = { network: string; site?: boolean }
+const visitors = new AsyncLocalStorage<{ key: string; origin?: RequestOrigin }>()
+export const visitorOrigin = () => visitors.getStore()?.origin
 export function visitor() {
-  const key = visitors.getStore()
+  const key = visitors.getStore()?.key
   if (demo && !key) throw new Problem('Install the current demo extension to connect.')
   return key
 }
-export function forVisitor<T>(key: string | undefined, run: () => T): T {
+export function forVisitor<T>(key: string | undefined, run: () => T, origin?: RequestOrigin): T {
   if (!demo) return run()
   if (!key || !/^[0-9a-f]{64}$/.test(key)) throw new Problem('Invalid installation.')
-  return visitors.run(key, run)
+  return visitors.run({ key, origin }, run)
 }
 // No public endpoint can add an example. The operator may put one approved
 // default result in a separate directory. Never copy a tester's library.

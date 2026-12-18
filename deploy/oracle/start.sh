@@ -5,13 +5,20 @@ test -s secrets/provider
 test -s app/service.mjs
 docker image inspect interastra-media:20261212 >/dev/null
 # Only replace our dedicated container. Keep any existing HTTPS sites intact.
+# Bind only the shared competition ledger. Each installation keeps its
+# separate application data and its existing request limits.
+meter=''
+if test -d /srv/interastra-competition; then
+  test -s /srv/interastra-competition/data/allowance.sqlite
+  meter='--env INTERASTRA_METER=shared --mount type=bind,source=/srv/interastra-competition/data,target=/limits'
+fi
 name=interastra-private
 if docker inspect "$name" >/dev/null 2>&1; then
   test "$(docker inspect -f '{{ index .Config.Labels "app" }}' "$name")" = interastra
   docker stop "$name" >/dev/null
   docker rm "$name" >/dev/null
 fi
-docker run -d --name "$name" --label app=interastra --restart unless-stopped \
+docker run -d $meter --name "$name" --label app=interastra --restart unless-stopped \
   --user 11003:11003 --cap-drop=ALL --security-opt=no-new-privileges \
   --read-only --tmpfs /tmp:rw,nosuid,nodev,size=255m,mode=1777 \
   --memory=1900m --cpus=2 --pids-limit=192 \

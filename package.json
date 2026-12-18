@@ -13,6 +13,8 @@
     "build:standalone": "node scripts/build-standalone.mjs",
     "build:oracle": "node scripts/build.mjs --hosted",
     "deploy:oracle": "node scripts/oracle.mjs",
+    "allowance": "node scripts/allowance.mjs",
+    "stage:web": "node scripts/stage-oracle.ts --web",
     "stage:oracle": "node scripts/stage-oracle.ts",
     "stage:demo": "node scripts/stage-oracle.ts --demo",
     "qa:oracle": "node scripts/competition.mjs --hosted",

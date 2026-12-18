@@ -21,14 +21,16 @@ function idFrom(input: string) {
   return id
 }
 const demo = process.argv.includes('--demo')
-const args = process.argv.slice(2).filter((x) => x !== '--local-only' && x !== '--demo')
+const web = process.argv.includes('--web')
+if (web && demo) throw Error('Choose one destination.')
+const args = process.argv.slice(2).filter((x) => !['--local-only', '--demo', '--web'].includes(x))
 if (!args.length) throw Error('Pass an authorized YouTube watch URL.')
 for (const raw of args) {
   const id = idFrom(raw)
   const media = await source.resolve(
     { id, at: 0, duration: 0, intent: '', scope: 'prepare' },
     console.log,
-    AbortSignal.timeout(195000),
+    AbortSignal.timeout(630000),
   )
   const { duration, audio } = await probe(media.file)
   if (media.offset !== 0 || statSync(media.file).size > maxBytes)
@@ -47,7 +49,11 @@ for (const raw of args) {
     "'" +
     [
       'umask 077',
-      demo ? 'cd /srv/interastra-demo/data' : 'cd /srv/interastra/data',
+      web
+        ? 'cd /srv/interastra-web/data'
+        : demo
+          ? 'cd /srv/interastra-demo/data'
+          : 'cd /srv/interastra/data',
       'mkdir -p api-cache work',
       'f=$(mktemp work/media.XXXXXXXX)',
       'trap "rm -f -- $f" EXIT',
@@ -67,7 +73,11 @@ for (const raw of args) {
   })
   await Promise.all([done, pipeline(createReadStream(media.file), ssh.stdin)])
   console.log(
-    demo ? 'Verified on the judges’ server' : 'Verified on private Oracle',
+    web
+      ? 'Verified on the web service'
+      : demo
+        ? 'Verified on the judges’ server'
+        : 'Verified on private Oracle',
     id,
     Math.round(duration),
     'seconds',

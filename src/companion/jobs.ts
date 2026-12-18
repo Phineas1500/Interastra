@@ -2,10 +2,11 @@ import { randomUUID } from 'node:crypto'
 import type { Status, RequestData } from '../core/schema.ts'
 import { digest, hosted, Problem, Paused } from './process.ts'
 import { pipeline, sceneHit, nearbyHit } from './pipeline.ts'
-import { visitor, forVisitor } from '../hosted/library.ts'
+import { visitor, forVisitor, visitorOrigin, type RequestOrigin } from '../hosted/library.ts'
 type Work = {
   key: string
   owner?: string
+  origin?: RequestOrigin
   req: RequestData
   controller: AbortController
   priority: number
@@ -34,6 +35,7 @@ export class Scheduler {
       w = {
         key,
         owner,
+        origin: visitorOrigin(),
         req,
         controller: new AbortController(),
         priority: background ? 1 : 0,
@@ -112,16 +114,19 @@ export class Scheduler {
     this.active = w
     w.running = true
     // pump() can be called from another installation's completion callback.
-    forVisitor(w.owner, () =>
-      this.execute(
-        w.req,
-        w.controller.signal,
-        (stage) => {
-          w.status.stage = stage
-        },
-        () => [...this.all.values()].some((x) => !x.running && x.priority < w.priority),
-        w.checkedFrames,
-      ),
+    forVisitor(
+      w.owner,
+      () =>
+        this.execute(
+          w.req,
+          w.controller.signal,
+          (stage) => {
+            w.status.stage = stage
+          },
+          () => [...this.all.values()].some((x) => !x.running && x.priority < w.priority),
+          w.checkedFrames,
+        ),
+      w.origin,
     )
       .then((result) => {
         w.status = { state: 'done', stage: 'Ready', result }

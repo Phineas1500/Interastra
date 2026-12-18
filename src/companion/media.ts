@@ -189,7 +189,8 @@ async function download(id: string, req: Snapshot, signal: AbortSignal, stage: S
           '--',
           url,
         ],
-        { cwd, signal: sig, ms: 160000 },
+        // Only the operator's staging CLI can opt into a longer transfer.
+        { cwd, signal: sig, ms: process.env.INTERASTRA_STAGE === '1' && !hosted ? 600000 : 160000 },
       )
       const file = join(cwd, 'lesson.mp4')
       if (result.code || !exists(file) || statSync(file).size > maxBytes)

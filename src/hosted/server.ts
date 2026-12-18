@@ -74,56 +74,65 @@ export function service(id: string, hash: string, queue = new Scheduler(processL
           chunks.push(chunk)
         }
         const data = JSON.parse(Buffer.concat(chunks).toString())
-        return await forVisitor(owner, async () => {
-          if (req.url === '/connection') return reply({ ...apiStatus(), example: exampleLink() })
-          if (req.url === '/saved') {
-            const q = savedRequest.safeParse(data)
-            if (!q.success || !allowed.test(q.data.id)) return invalid()
-            const ac = new AbortController()
-            res.on('close', () => ac.abort())
-            const compare = q.data.op === 'offer' && !queue.comparing
-            if (compare) queue.comparing = true
-            try {
-              return reply(await savedScenes(q.data, ac.signal, compare))
-            } finally {
-              if (compare) queue.comparing = false
+        return await forVisitor(
+          owner,
+          async () => {
+            if (req.url === '/connection') return reply({ ...apiStatus(), example: exampleLink() })
+            if (req.url === '/saved') {
+              const q = savedRequest.safeParse(data)
+              if (!q.success || !allowed.test(q.data.id)) return invalid()
+              const ac = new AbortController()
+              res.on('close', () => ac.abort())
+              const compare = q.data.op === 'offer' && !queue.comparing
+              if (compare) queue.comparing = true
+              try {
+                return reply(await savedScenes(q.data, ac.signal, compare))
+              } finally {
+                if (compare) queue.comparing = false
+              }
             }
-          }
-          if (req.url === '/start') {
-            const q = request.safeParse(data)
-            if (!q.success || !allowed.test(q.data.id)) return invalid()
-            if (
-              owner &&
-              [...queue.leases.values()].filter((w) => w.owner === owner && w.status.state === 'working')
-                .length >= 2
-            )
-              return reply({ error: 'Finish an active experiment or pause preparation first.' }, 429)
-            if (queue.leases.size >= 24 || queue.all.size >= 6)
-              return reply({ error: 'Too many jobs. Finish or cancel a request first.' }, 429)
-            return reply(queue.start(q.data))
-          }
-          if (typeof data?.job === 'string' && data.job.length === 36) {
-            const work = queue.leases.get(data.job)
-            if (owner && work?.owner !== owner) return denied()
-            const signal = work?.controller.signal
-            if (req.url === '/poll')
-              return reply({ ...queue.get(data.job), read: signal && playbackRequest(signal, data.job) })
-            if (req.url === '/read') {
-              if (!signal || !playbackReply(signal, data.job, data.ticket, data.result)) return invalid()
-              // The next sample is often ready in the same turn. Hand it
-              // back on this response, still bound to this exact lease.
-              // Older clients can ignore it and poll again as before.
-              await new Promise<void>((resolve) => setImmediate(resolve))
-              return reply({ read: playbackRequest(signal, data.job) })
+            if (req.url === '/start') {
+              const q = request.safeParse(data)
+              if (!q.success || !allowed.test(q.data.id)) return invalid()
+              if (
+                owner &&
+                [...queue.leases.values()].filter(
+                  (w) => w.owner === owner && w.status.state === 'working',
+                ).length >= 2
+              )
+                return reply({ error: 'Finish an active experiment or pause preparation first.' }, 429)
+              if (queue.leases.size >= 24 || queue.all.size >= 6)
+                return reply({ error: 'Too many jobs. Finish or cancel a request first.' }, 429)
+              return reply(queue.start(q.data))
             }
-            if (req.url === '/cancel') {
-              if (signal) releasePlayback(signal, data.job)
-              queue.cancel(data.job)
-              return reply({})
+            if (typeof data?.job === 'string' && data.job.length === 36) {
+              const work = queue.leases.get(data.job)
+              if (owner && work?.owner !== owner) return denied()
+              const signal = work?.controller.signal
+              if (req.url === '/poll')
+                return reply({
+                  ...queue.get(data.job),
+                  read: signal && playbackRequest(signal, data.job),
+                })
+              if (req.url === '/read') {
+                if (!signal || !playbackReply(signal, data.job, data.ticket, data.result))
+                  return invalid()
+                // The next sample is often ready in the same turn. Hand it
+                // back on this response, still bound to this exact lease.
+                // Older clients can ignore it and poll again as before.
+                await new Promise<void>((resolve) => setImmediate(resolve))
+                return reply({ read: playbackRequest(signal, data.job) })
+              }
+              if (req.url === '/cancel') {
+                if (signal) releasePlayback(signal, data.job)
+                queue.cancel(data.job)
+                return reply({})
+              }
             }
-          }
-          return denied()
-        })
+            return denied()
+          },
+          { network },
+        )
       } catch (e) {
         return e instanceof Problem ? reply({ error: e.message }, 400) : invalid()
       }

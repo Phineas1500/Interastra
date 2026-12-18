@@ -22,7 +22,20 @@ import {
   settings,
 } from '../companion/process.ts'
 import type { Media } from '../companion/media.ts'
-import { demo, visitor } from './library.ts'
+import { demo, visitor, visitorOrigin } from './library.ts'
+import { allowance, web } from './allowance.ts'
+
+const ownerIdentity = () => ({
+  person: visitor() ?? 'private',
+  network: visitorOrigin()?.network || 'private',
+})
+function spendingStatus() {
+  try {
+    return allowance()?.status(ownerIdentity())
+  } catch {
+    return { calls: 0, limit: 0, reason: 'provider' as const, paused: true }
+  }
+}
 
 // Only a private, explicitly selected API server ever reads this mount.
 // Never put the provider key in an extension, subprocess env, URL or log.
@@ -65,6 +78,17 @@ export function apiStatus() {
   const limit = boundedLimit(settings.budget, 48)
   const until = read<{ until?: number }>(pauseFile)?.until
   const paused = exists(pauseFile) && (!until || until > Date.now())
+  const meter = spendingStatus()
+  if (web) {
+    const reason = meter?.reason ?? (paused || !meter ? 'provider' : undefined)
+    return {
+      connection: 'api',
+      calls: meter?.calls ?? 0,
+      limit: meter?.limit ?? 0,
+      paused: !!reason,
+      reason,
+    }
+  }
   if (demo) {
     const used = byInstall?.[visitor()!] ?? 0
     const personal = boundedLimit(settings.installBudget, 12)
@@ -76,15 +100,29 @@ export function apiStatus() {
           ? 'shared'
           : used >= personal
             ? 'daily'
-            : paused
-              ? 'provider'
-              : undefined
+            : (meter?.reason ?? (paused ? 'provider' : undefined))
     return { connection: 'api', calls: used, limit: personal, paused: !!reason, reason }
   }
-  return { connection: 'api', paused: paused || calls >= limit, calls, limit, input, output }
+  return {
+    connection: 'api',
+    paused: paused || calls >= limit || !!meter?.paused,
+    calls,
+    limit,
+    input,
+    output,
+  }
 }
 export function checkBudget() {
   const status = apiStatus()
+  if (web && status.paused) {
+    throw new Paused(
+      status.reason === 'daily'
+        ? 'You’ve reached today’s allowance. It resets at midnight UTC. Saved experiments still work.'
+        : status.reason === 'shared'
+          ? 'Today’s shared allowance has been reached. Try again after midnight UTC or open a saved experiment.'
+          : 'New requests are paused. Examples, saved experiments and shared links still work.',
+    )
+  }
   if (status.reason === 'ended')
     throw new Paused(
       'The demo allowance is used up. Saved scenes still work. Contact the demo host to extend access.',
@@ -110,12 +148,14 @@ export function reserveRequest() {
   checkBudget()
   const current = counts()
   const owner = visitor()
-  if (owner) {
+  if (owner && !web) {
     current.total = (current.total ?? 0) + 1
     current.byInstall ??= {}
     current.byInstall[owner] = (current.byInstall[owner] ?? 0) + 1
   }
   save(usageFile, { ...current, calls: current.calls + 1 })
+  const meter = allowance()
+  if (meter) return { meter, id: meter.reserve(ownerIdentity()) }
 }
 export function failure(status: number, code: unknown, delay?: string | null): never {
   if (
@@ -238,6 +278,7 @@ export function responseBody(
   delete schema.$schema
   return {
     model: MODEL,
+    service_tier: 'default',
     store: false,
     reasoning: { effort: 'low' },
     max_output_tokens: file ? 6200 : shape === scene ? 3900 : 1200,
@@ -348,10 +389,25 @@ async function respond(
 ) {
   signal.throwIfAborted()
   available()
-  reserveRequest()
+  const reserved = reserveRequest()
   metrics.calls++
   const started = Date.now()
-  const data = await send(() => client().responses.create(body, { signal }), signal)
+  // Once a metered call leaves the server, collect its usage even if the
+  // browser closes. Cancellation still prevents any follow-up requests.
+  const sending = reserved ? AbortSignal.timeout(200000) : signal
+  const data = await send(() => client().responses.create(body, { signal: sending }), sending)
+  if (reserved) {
+    try {
+      const charge = reserved.meter.settle(reserved.id, data)
+      metrics.costMicros = (metrics.costMicros ?? 0) + charge.amount
+      if (charge.estimated) metrics.costEstimated = 1
+    } catch {
+      // The full debit stays on the ledger for operator review. A valid
+      // experiment may still be returned, but never repeat a paid call.
+      console.warn('Astra usage unavailable. Keeping the full reservation.')
+    }
+  }
+  signal.throwIfAborted()
   metrics.modelMs = (metrics.modelMs ?? 0) + Date.now() - started
   const reasoning = data.usage?.output_tokens_details?.reasoning_tokens
   if (typeof reasoning === 'number' && Number.isSafeInteger(reasoning) && reasoning >= 0)
