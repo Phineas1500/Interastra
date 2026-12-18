@@ -122,7 +122,7 @@ export function info() {
   topic(
     box,
     'Move a control',
-    'The diagrams are working models. Move a slider or play the simulation. Choose Compare to watch the source and pick another moment. You can also describe a change to the available controls.',
+    'The diagrams are working models. Move a slider or play the simulation. Compare can show the sampled frame, play the source and explore another moment. You can also describe a change to the available controls.',
   )
   topic(
     box,
@@ -156,7 +156,7 @@ export function privacy() {
   topic(
     box,
     'Storage',
-    'Your saved experiments live in this browser. A secure first-party cookie identifies your browser for up to 30 days. Our server caches retrieved sources, reference frames and experiments for up to seven days. It keeps pseudonymous request counts and billing totals to enforce limits and prevent abuse.',
+    'Saved experiments live in this browser. The comparison image stays in the tab’s memory and is left out of browser saves and links. A secure first-party cookie identifies your browser for up to 30 days. Our server caches retrieved sources, reference frames and experiments for up to seven days. It keeps pseudonymous request counts and billing totals to enforce limits and prevent abuse.',
   )
   topic(
     box,

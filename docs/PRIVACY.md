@@ -1,5 +1,19 @@
 # Interastra privacy and permissions
 
+## Website and public extension 0.7.0
+
+[Interastra](https://interastra.dev/) is available without an account. Opening the site checks availability. The four bundled experiments, their controls and saved browser experiments work without generation. Use only material you have permission to analyze. Share links are optional.
+
+**When you request an experiment.** The site sends a validated YouTube ID and position to the hosted service through Cloudflare. The service can retrieve and cache an authorized source. It decodes selected frames and sound with FFmpeg and sends samples through the host to OpenAI. GPT-6.3 Astra can request additional samples. A local file stays on your computer. The site uses a random file handle and sends samples from the file. It does not send its name, use the microphone, capture your screen or request YouTube credentials. A typed change sends the current experiment, its position and your message. Avoid confidential information.
+
+**Playback and comparisons.** The embedded player runs separately on the player subdomain and uses YouTube’s privacy-enhanced embed. Opening a player contacts YouTube and shares the video ID, start position and normal network information with that service. The player communicates timing and playback status. The site cannot read YouTube media from it. A new experiment can show a single JPEG near the selected moment in the requesting tab. This reference image is omitted from browser saves, changes and public share links.
+
+**Storage.** Local storage keeps saved experiments and their settings until you remove them or clear site data. A secure, HTTP-only first-party cookie identifies the browser for up to 30 days. The server can retain sources, reference frames, experiments and interrupted work for up to seven days. Source media can be reused across visitors. The server uses pseudonymous browser and network identifiers for rate limits and a durable record of usage counts and costs for the spending cap. See [OpenAI data controls](https://platform.openai.com/docs/guides/your-data) and [Google’s privacy policy](https://policies.google.com/privacy).
+
+**Sharing.** Selecting **Create link** stores the scene, current settings, YouTube ID, timestamp and attribution for up to 30 days. Anyone with the URL can access that snapshot. It excludes video and image files, prompts, edit history and credentials. File-based experiments cannot be shared. Under **Saved → Manage shared links**, revoke links before clearing browser data. Revoking a link stops subsequent opens. It cannot remove someone else’s saved copy.
+
+**Public Chrome extension.** The [optional download](https://interastra.dev/Interastra-for-Chrome.zip) adds controls on YouTube. Its storage permission supports settings and a per-installation identity. Its host permissions cover YouTube and the public service. Playback sampling may temporarily seek, mute or change playback speed. The extension restores playback settings and returns to your position. Watching alone does not enable background preparation. The website and extension have separate saved libraries. Both use the same limited public allowance. The invited and private editions below use different services.
+
 ## Invited tester edition 0.6.4
 
 The hosted demo connects through Cloudflare over public HTTPS to a dedicated Oracle service. The download invitation stays in the URL fragment until you click Download. The page then passes it in a request header. Cloudflare processes incoming requests, including the client IP address. The service temporarily counts requests using a hash of the network address. The browser creates a random installation identifier that persists through restarts. The server hashes it to separate usage, jobs, playback reads and saved scenes. Anyone with the invitation or the ZIP can use the remaining group allowance. The host can revoke access.

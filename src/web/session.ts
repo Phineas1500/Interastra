@@ -23,6 +23,9 @@ type Progress = {
   samples?: number
 }
 export async function api<T>(op: string, body: unknown = {}, signal?: AbortSignal): Promise<T> {
+  // Opening a shared link also checks availability. Let only the initial
+  // connection establish the session, including if the visitor acts quickly.
+  if (['share', 'view', 'links', 'revoke'].includes(op) && !connected) await connection()
   const timeout = AbortSignal.timeout(op === 'read' ? 35000 : 16000)
   const r = await fetch('/api/' + op, {
     method: 'POST',
@@ -39,10 +42,16 @@ export async function api<T>(op: string, body: unknown = {}, signal?: AbortSigna
   return data
 }
 let connect: Promise<Quota> | undefined
+let connected = false
 export function connection() {
-  return (connect ??= api<Quota>('connection').finally(() => {
-    connect = undefined
-  }))
+  return (connect ??= api<Quota>('connection')
+    .then((q) => {
+      connected = true
+      return q
+    })
+    .finally(() => {
+      connect = undefined
+    }))
 }
 const defer = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms))
 export async function generate(

@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { createHash } from 'node:crypto'
+import { catalog } from '../src/web/examples.ts'
 const args = process.argv.slice(2)
 const use = (opt) => args.includes('--' + opt)
 const site = 'https://interastra.dev'
@@ -307,6 +308,71 @@ async function smoke() {
   log('smoke', { starts, reads })
   if (use('throttle')) await throttle()
 }
+
+// Exercise the real static site during a simulated API outage. Only block
+// backend calls in this new context. No fixtures or replacement responses.
+async function gallery() {
+  const p = await pageFor()
+  const unexpected = []
+  await p.route(site + '/api/**', (r) => {
+    if (r.request().url() !== site + '/api/connection')
+      unexpected.push(new URL(r.request().url()).pathname)
+    return r.abort('connectionrefused')
+  })
+  p.on('request', (r) => {
+    if (new URL(r.url()).hostname.includes('youtube')) unexpected.push('video')
+  })
+  try {
+    for (const [w, h] of [
+      [390, 844],
+      [320, 680],
+      [768, 1024],
+      [1024, 760],
+      [1440, 900],
+    ]) {
+      await p.setViewportSize({ width: w, height: h })
+      await p.goto(site + '/')
+      await p.locator('#homeStage canvas.model').waitFor()
+      await p.locator('#availability').waitFor()
+      await p.evaluate(() => document.fonts.ready)
+      assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), w)
+      await shot('no-api-' + w, p)
+      for (const item of catalog) {
+        const url = site + '/#example=' + item.slug
+        await p.goto(url)
+        await p.getByRole('heading', { name: item.base.scene.title, exact: true }).waitFor()
+        await paint(p)
+        assert.match(await p.locator('#originLine').innerText(), /Pre-generated example/)
+        assert.equal(
+          await p.evaluate(() => document.documentElement.scrollWidth),
+          w,
+          item.slug + ' at ' + w + 'px',
+        )
+        const canvas = p.locator(scene)
+        assert.ok((await canvas.boundingBox()).width >= 258)
+        const slider = p.locator('#adjust-' + item.focus)
+        const initial = await slider.inputValue()
+        await slider.press(await slider.evaluate((i) => (i.value === i.max ? 'Home' : 'End')))
+        assert.notEqual(await slider.inputValue(), initial)
+        if (w === 390) await shot('mobile-' + item.slug, p)
+        if (item === catalog[0] && w === 390) {
+          await p.locator('#save').click()
+          await p.reload()
+          await p.locator('#saved').click()
+          await p.locator('.saveRow .openItem').first().click()
+          assert.notEqual(await slider.inputValue(), initial)
+        }
+      }
+      log('no-api', { width: w, examples: catalog.length })
+    }
+    assert.deepEqual(unexpected, [])
+  } catch (e) {
+    await shot('gallery-error', p)
+    throw e
+  } finally {
+    await p.close()
+  }
+}
 async function paused() {
   assert.ok(first.paused)
   await $('#availability').waitFor()
@@ -481,6 +547,7 @@ try {
   )
     await smoke()
   if (use('paused')) await paused()
+  if (use('gallery')) await gallery()
   await live()
   assert.deepEqual(errors, [])
 } catch (e) {

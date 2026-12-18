@@ -1,14 +1,24 @@
 # Interastra
 
-Pause a YouTube lesson, click **Make interactive**, and experiment with the diagram on screen. Change a satellite’s launch speed, tilt a plane through a cone, or trace a neural network. When you’re done, return to the same frame.
+[**Open Interastra in your browser**](https://interastra.dev/) · [Browser guide and measured results](docs/WEB.md) · [Optional Chrome download](https://interastra.dev/Interastra-for-Chrome.zip)
+
+Turn a video lesson into a working experiment. Change a satellite’s launch speed, adjust softmax temperature or combine waves. No account, installation, API key or private network is required on the website.
 
 [Watch the 30-second demo](docs/Interastra-demo.mp4) · [Presentation guide](docs/DEMO.md) · [Opening speed](docs/OPENINGS.md) · [30-click reliability test](docs/RELIABILITY.md) · [Handoff](docs/HANDOFF.md)
 
 ![Interastra showing a 32° cutting plane, the resulting ellipse and the controls for the experiment](docs/assets/conic-section.png)
 
-Interastra runs in Chrome. GPT-6.3 Astra describes a scene as structured data. The extension checks it, then handles the math and rendering locally. Moving a slider, rotating a view, stepping through a simulation and reopening an experiment use no model calls.
+GPT-6.3 Astra describes a scene as structured data. The website and extension validate it, then run the math and rendering locally. Moving a slider, rotating a view, stepping through a simulation and reopening an experiment use no model calls.
 
-## Judges and testers
+## Try it on the web
+
+1. Open [interastra.dev](https://interastra.dev/). Move the slider on any of four pre-generated examples. These work even when live generation is paused.
+2. Choose **Try a lesson**, paste a YouTube link you have permission to analyze, or open a video file. Click **Make interactive** for a link. At the beginning, Astra looks for a highlight. A timestamp such as `&t=444s` focuses on a particular part.
+3. Choose **Compare** to check the source or explore another moment. Describe a change to the controls, or open **Saved** to resume your work. **Share** creates an optional, revocable snapshot of a YouTube experiment.
+
+Some links play in an embed but cannot be retrieved by the server. In that case, use an authorized file or the [public Chrome extension](docs/WEB.md#optional-chrome-extension) on YouTube. The competition host covers a limited number of live requests. See [data handling](docs/PRIVACY.md) and [service limits](docs/WEB.md#availability).
+
+## Judges and invited testers
 
 Open the full invitation link from your host and download **Interastra.zip**. In desktop Chrome, unzip the archive, open `chrome://extensions`, turn on **Developer mode** and choose **Load unpacked**. Select the folder containing `manifest.json`. Disable any older Interastra build in that profile. The welcome page should say **Demo connected**. Reload any YouTube tabs that were open during installation. For an existing invitation install, replace the files in its existing folder with the new ZIP contents and click **Reload** on the extension.
 

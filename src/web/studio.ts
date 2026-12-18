@@ -383,7 +383,19 @@ function back() {
   input('link').select()
   window.scrollTo(0, 0)
 }
+function expandExample() {
+  restore({ entry: preview, clicked: preview.base.at, label: 'Pre-generated example' })
+  route('#example=' + examples[selected].slug)
+}
 async function init() {
+  // Example links select bundled examples only. Never start a generation
+  // or accept arbitrary lesson URLs from a link or page load.
+  const index = examples.findIndex((item) => location.hash === '#example=' + item.slug)
+  if (index >= 0) {
+    home(index)
+    expandExample()
+    return
+  }
   const match = /^#s=([A-Za-z0-9_-]{24})$/.exec(location.hash)
   if (!match) {
     home()
@@ -428,8 +440,7 @@ input('when').onkeydown = (e) => {
   if (e.key === 'Enter') explore()
 }
 button('expand').append(icon('external'))
-button('expand').onclick = () =>
-  restore({ entry: preview, clicked: preview.base.at, label: 'Pre-generated example' })
+button('expand').onclick = expandExample
 button('compare').prepend(icon('compare'))
 button('compare').onclick = () => compare(source.hidden)
 button('share').prepend(icon('external'))

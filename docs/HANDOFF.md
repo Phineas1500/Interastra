@@ -2,6 +2,10 @@
 
 Verified on macOS on December 17–18, 2026 UTC. [Setup and troubleshooting](../README.md) · [Presentation script](DEMO.md) · [Local recording](Interastra-demo.mp4)
 
+## Public website and optional extension 0.7.0
+
+The [public site](https://interastra.dev/) is the starting point for new visitors. See the [web walkthrough, measurements and operational checks](WEB.md). The public extension has its own ID and public archive. The invited tester ZIP and its installation link remain separate.
+
 ## Invited tester build 0.6.4 and private build 0.5.4
 
 The [public opening test](OPENINGS.md) measured ten fresh clicks at 0:00 in Chrome for Testing 160 on macOS. All ten produced an interactive scene within 20 seconds. The median was 15.306 seconds and the slowest took 18.038 seconds. No lessons in that set had a prepared file. All 21 sliders changed the drawing. All ten scenes reopened after a Chrome restart with a median of 204 ms and zero new model requests. Wider YouTube seeks stalled on all ten. The report distinguishes the two later rebuilds and the quality issue found in the original polar curve.
