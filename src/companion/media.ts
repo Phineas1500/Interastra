@@ -1,6 +1,8 @@
 import { library } from '../hosted/library.ts'
 import { join, resolve } from 'node:path'
-import { statSync, readdirSync, renameSync } from 'node:fs'
+import { fetchYouTube } from './youtube.ts'
+import { freshFile, fullSource, publishSource } from './source-cache.ts'
+import { statSync, renameSync } from 'node:fs'
 
 import { clamp, taskTime, videoId, type Snapshot } from '../core/schema.ts'
 import {
@@ -42,7 +44,6 @@ export type Prepared = {
 export interface VideoSource {
   resolve(req: Snapshot, stage: Stage, signal: AbortSignal): Promise<Media>
 }
-export const maxBytes = Math.floor((settings.mediaMB || 320) * 1024 * 1024)
 export const model = settings.whisper || 'base.en'
 export const localFormats = [
   '-protocol_whitelist',
@@ -62,9 +63,8 @@ export function windowAt(at: number, offset: number, duration: number) {
     )
   return [taskTime(Math.max(offset, at - 72)), taskTime(Math.min(end, Math.max(at + 0.6, offset + 6)))]
 }
-export function freshFile(file: string) {
-  return exists(file) && Date.now() - statSync(file).mtimeMs < (settings.hours || 168) * 36e5
-}
+export { freshFile } from './source-cache.ts'
+export { boundedFormat, maxBytes } from './youtube.ts'
 export function cached<T>(file: string) {
   return freshFile(file) ? read<T>(file) : undefined
 }
@@ -118,40 +118,8 @@ export async function localMedia(
   }
   return { file, signature, offset, total: total || offset + info.duration, ...info }
 }
-const ytdlp = [
-  '--ignore-config',
-  '--no-plugin-dirs',
-  '--no-playlist',
-  '--no-cache-dir',
-  '--no-update',
-  '--no-progress',
-  '--socket-timeout',
-  '12',
-  '--retries',
-  '1',
-  '--extractor-retries',
-  '1',
-  '--no-cookies',
-  '--no-cookies-from-browser',
-  '--no-remote-components',
-]
-// An adaptive video read can only recover as much detail as the original.
-// Keep the legacy Mac cache independent from the private API library.
-const detailed = hosted || process.env.INTERASTRA_STAGE === '1'
-// Prefer a stream with a known size. A high-resolution HLS manifest can
-// have no exact filesize and outrank an MP4 that actually fits the limit.
-export function boundedFormat(bytes: number) {
-  const maximum = Math.floor(bytes * 0.85)
-  const video = 'bv[height<=1080][vcodec^=avc1]'
-  return [
-    video + '[filesize<' + maximum + ']+ba[ext=m4a]',
-    video + '[filesize_approx<' + maximum + ']+ba[ext=m4a]',
-    'b[ext=mp4][height<=720]',
-  ].join('/')
-}
 async function download(id: string, req: Snapshot, signal: AbortSignal, stage: Stage): Promise<Media> {
-  const url = 'https://www.youtube.com/watch?v=' + id
-  const full = join(cache, 'yt-' + id + '.mp4')
+  const full = fullSource(id)
   const start = Math.max(0, Math.floor(req.at - 74)),
     end = Math.ceil(Math.max(req.at + 2, 7))
   const partial = join(cache, 'yt-' + id + '-' + start + '-' + end + '.mp4')
@@ -164,63 +132,20 @@ async function download(id: string, req: Snapshot, signal: AbortSignal, stage: S
   const cwd = temp()
   try {
     stage(section ? 'Preparing this clip' : 'Preparing the authorized video')
-    const controller = new AbortController(),
-      sig = AbortSignal.any([controller.signal, signal])
-    const watch = setInterval(() => {
-      try {
-        if (readdirSync(cwd).reduce((a, n) => a + statSync(join(cwd, n)).size, 0) > maxBytes * 2)
-          controller.abort()
-      } catch {}
-    }, 350)
-    try {
-      const result = await run(
-        exists(resolve('.venv/bin/yt-dlp')) ? resolve('.venv/bin/yt-dlp') : 'yt-dlp',
-        [
-          ...ytdlp,
-          ...(detailed ? ['--js-runtimes', 'node'] : []),
-          '-f',
-          detailed
-            ? boundedFormat(maxBytes)
-            : 'b[ext=mp4][height<=720]/bv[height<=720][vcodec^=avc1]+ba[ext=m4a]/b[height<=720]',
-          '--max-filesize',
-          String(maxBytes),
-          '--match-filter',
-          '!is_live & !is_upcoming & duration <= 86400',
-          '--merge-output-format',
-          'mp4',
-          '--remux-video',
-          'mp4',
-          ...(section
-            ? ['--download-sections', '*' + start + '-' + end, '--force-keyframes-at-cuts']
-            : []),
-          '-o',
-          'lesson.%(ext)s',
-          '--',
-          url,
-        ],
-        // Only the operator's staging CLI can opt into a longer transfer.
-        { cwd, signal: sig, ms: process.env.INTERASTRA_STAGE === '1' && !hosted ? 600000 : 160000 },
+    const file = await fetchYouTube(id, cwd, signal, section ? { start, end } : undefined)
+    const meta = await probe(file, signal)
+    if (section && meta.duration + start < req.at - 0.15)
+      throw new Problem(
+        'The downloaded excerpt does not reach the selected time. Prepare the full video or use a file.',
       )
-      const file = join(cwd, 'lesson.mp4')
-      if (result.code || !exists(file) || statSync(file).size > maxBytes)
-        throw new Problem(
-          'yt-dlp could not obtain an authorized, bounded video. Check for updates, availability or access restrictions, or use a video file.',
-        )
-      const meta = await probe(file, signal)
-      if (section && meta.duration + start < req.at - 0.15)
-        throw new Problem(
-          'The downloaded excerpt does not reach the selected time. Prepare the full video or use a file.',
-        )
-      if (
-        !section &&
-        req.duration &&
-        Math.abs(meta.duration - req.duration) > Math.max(5, req.duration * 0.03)
-      )
-        throw new Problem('Video duration changed. Wait for the lesson to load and retry.')
-      renameSync(file, target)
-    } finally {
-      clearInterval(watch)
-    }
+    if (
+      !section &&
+      req.duration &&
+      Math.abs(meta.duration - req.duration) > Math.max(5, req.duration * 0.03)
+    )
+      throw new Problem('Video duration changed. Wait for the lesson to load and retry.')
+    signal.throwIfAborted()
+    publishSource(file, target)
   } finally {
     clean(cwd)
   }
@@ -430,7 +355,7 @@ export function preparedMedia(req: Snapshot): Media | undefined {
     offset = mapping.offset
     if (!freshFile(file)) return
   } else {
-    file = join(cache, 'yt-' + id + '.mp4')
+    file = fullSource(id)
     if (!freshFile(file)) {
       if (hosted) {
         const info = cached<{ duration: number; audio: boolean; signature: string }>(

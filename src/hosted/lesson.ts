@@ -1,5 +1,7 @@
 import { library, visitorOrigin } from './library.ts'
 import { web } from './allowance.ts'
+import { webSources } from './web-media.ts'
+import { fullSource } from '../companion/source-cache.ts'
 import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
@@ -27,7 +29,7 @@ import {
   type Media,
 } from '../companion/media.ts'
 import { editPrompt, instructions } from '../companion/prompts.ts'
-import { cache, clean, digest, hosted, Paused, Problem, save, temp } from '../companion/process.ts'
+import { clean, digest, hosted, Paused, Problem, save, temp } from '../companion/process.ts'
 import { cacheMoment, sceneHit, nearbyHit } from '../companion/pipeline.ts'
 import { available, discard, generate, reference, type Coverage } from './openai.ts'
 import { playback, playerInfo, type Playback } from './playback.ts'
@@ -226,13 +228,10 @@ export async function processLesson(
     if (!media?.file) {
       available()
       try {
-        media = await source.resolve(
-          { ...req, duration: 0, scope: 'prepare', fresh: false },
-          stage,
-          signal,
-        )
-      } catch {
+        media = await webSources.acquire(req, stage, signal)
+      } catch (error) {
         signal.throwIfAborted()
+        if (error instanceof Paused) throw error
         throw new Problem(
           'YouTube did not provide a usable copy to the server. No model request was made. Try the Chrome extension on YouTube or open an authorized video file.',
         )
@@ -279,7 +278,7 @@ export async function processLesson(
   if (!local && (!media || (media.playback && !interactive))) {
     if (req.scope !== 'prepare') available()
     stage('Preparing the authorized lesson')
-    if (isOpening(req) && req.duration && !freshFile(join(cache, 'yt-' + req.id + '.mp4'))) {
+    if (isOpening(req) && req.duration && !freshFile(fullSource(req.id))) {
       // A new opening used to spend seconds waiting for the datacenter
       // download to fail before it even asked the player for a frame. Run
       // those independent reads together, only after a foreground cache miss.

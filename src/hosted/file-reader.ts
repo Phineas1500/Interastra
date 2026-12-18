@@ -3,6 +3,7 @@
 // lecture. Only decoded samples enter a request. All paths are server-owned.
 import { readFileSync, statSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
+import { incoming } from '../companion/source-cache.ts'
 import { decoder, localFormats, type Media, type Stage } from '../companion/media.ts'
 import { cache, clean, digest, Problem, run, temp } from '../companion/process.ts'
 import { sampleRate, validStep, type ReadStep, type VideoInfo } from '../core/playback.ts'
@@ -51,7 +52,7 @@ export function openingSamples(m: Media) {
   if (
     !m.playback &&
     !m.offset &&
-    dirname(m.file) === cache &&
+    (dirname(m.file) === cache || dirname(m.file) === incoming) &&
     /^yt-[\w-]{11}\.mp4$/.test(basename(m.file))
   )
     return shared

@@ -2,9 +2,10 @@ import { readdirSync, rmdirSync, rmSync, statSync } from 'node:fs'
 import { demo, pruneExamples } from './library.ts'
 import { join } from 'node:path'
 import { cache, settings, scratch } from '../companion/process.ts'
-import { freshFile } from '../companion/media.ts'
+import { freshFile, pruneSources } from '../companion/source-cache.ts'
 
 export function pruneMedia() {
+  pruneSources()
   pruneExamples()
   let size = 0
   const profiles: string[] = []

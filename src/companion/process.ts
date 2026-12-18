@@ -42,6 +42,7 @@ export const settings =
     hosts?: string[]
     hours?: number
     cacheMB?: number
+    sourceCacheMB?: number
     mediaMB?: number
     budget?: number
     installBudget?: number

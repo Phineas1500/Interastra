@@ -4,6 +4,7 @@ import { join, resolve, extname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
 import { root, Problem } from '../companion/process.ts'
+import { usingSource } from '../companion/source-cache.ts'
 import { Scheduler } from '../companion/jobs.ts'
 import { savedScenes } from '../companion/saved.ts'
 import { request, savedRequest, time, type RequestData, type Status } from '../core/schema.ts'
@@ -146,7 +147,9 @@ export function webService(extensionId: string, dir = '/site', run = processLess
   const extension = 'chrome-extension://' + extensionId
   const access = new WebAccess(root)
   const gate = new Throttle()
-  const queues = [new Scheduler(run), new Scheduler(run)]
+  const leased: typeof processLesson = (req, signal, stage) =>
+    usingSource(req.id, () => run(req, signal, stage))
+  const queues = [new Scheduler(leased), new Scheduler(leased)]
   const timer = setInterval(() => {
     for (const q of queues) q.sweep()
     if (!queues.some((q) => q.active || q.comparing)) pruneMedia()
