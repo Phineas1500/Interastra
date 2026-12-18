@@ -12,6 +12,7 @@ import {
   mkdtempSync,
   renameSync,
   readdirSync,
+  rmdirSync,
 } from 'node:fs'
 import { resolve, join } from 'node:path'
 import assert from 'node:assert/strict'
@@ -76,6 +77,8 @@ run('zip', ['-Xq', download, ...files], {
 })
 if (process.argv.includes('--extension-only')) {
   renameSync(download, resolve('dist/Interastra-for-Chrome.zip'))
+  rmdirSync(site)
+  rmdirSync(temp)
   console.log('Verified public Chrome archive. No operator pairing.')
   process.exit(0)
 }

@@ -42,6 +42,19 @@ Playback can fail separately from analysis. If YouTube stalls on a deep seek, us
 
 The public extension has a separate installation identity and saved library. The website and public extension share the public service and overall allowance. Judges with an existing invitation can continue using the [invited build](TESTERS.md) and its separate test pool.
 
+## Competition launcher
+
+For a normal visit, open [interastra.dev](https://interastra.dev/). The Mac launcher is for rehearsing the website and the extension together. In a checkout with Node.js 24+, npm and zip, run `npm ci` and `npx playwright install chromium` once. Double-click **Start Competition.command** or run `npm run competition`. Keep the terminal open until you close the browser. If Node, npm or the project’s Playwright package is missing, double-clicking the shortcut opens the public site in the default browser.
+
+The launcher builds **Interastra for YouTube** in `dist/web-extension`, opens the public site and keeps a dedicated Chrome profile under `.interastra/public-chrome`. This profile has its own saved experiments. Do not distribute it. To check the public connection in a temporary profile or open an authorized timestamp, run either command below. Neither command clicks **Make interactive**.
+
+```sh
+npm run qa:competition
+npm run competition -- 'https://www.youtube.com/watch?v=fxgmMg-YnKw&t=195s'
+```
+
+For the older local Codex workflow, use `npm run competition:local -- --chrome` and `npm run qa:competition:local` with the previous test arguments. **Start Interastra.command** still starts the local companion. **Start Oracle.command** opens the private installation.
+
 ## Availability
 
 Live requests can run until **December 20, 2026 at 05:00 UTC**, or until the shared allowance runs out. Up to 50 Astra requests per browser or installation per UTC day are available within network, daily, lifetime and rate limits. One experiment can require multiple requests. If generation pauses, try an example, reopen an experiment or use an existing share. Model calls do not fall back to a visitor account or another provider.

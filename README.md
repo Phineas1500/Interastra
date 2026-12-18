@@ -18,6 +18,14 @@ GPT-6.3 Astra describes a scene as structured data. The website and extension va
 
 The website checks its media cache first. If the hosting server cannot retrieve an authorized public video, a [private download worker](docs/SOURCE.md) can try a second connection automatically. Visitors need no setup. Some links can still play in an embed while retrieval fails. In that case, use an authorized file or the [public Chrome extension](docs/WEB.md#optional-chrome-extension) on YouTube. The competition host covers a limited number of live requests. See [data handling](docs/PRIVACY.md) and [service limits](docs/WEB.md#availability).
 
+## Use the public release on YouTube
+
+[Download Interastra for Chrome](https://interastra.dev/Interastra-for-Chrome.zip), unzip it and load the extracted folder in `chrome://extensions` with Developer mode enabled. From this repository, `npm run build:web` creates the same extension in **`dist/web-extension`**. The extension card says **Interastra for YouTube**. The website and this extension use the hosted Astra API. Neither needs a local server, ChatGPT sign-in or a visitor API key.
+
+**Switching from a local install?** If you see “Companion unavailable” or “Run npm run dev”, disable the older **Interastra** extension, leave **Interastra for YouTube** enabled and reload open YouTube tabs. Select the toolbar icon to check for **Demo connected**. The old library stays with the local installation. The public extension and website each have a separate saved list.
+
+For a competition walkthrough on a development Mac, double-click **Start Competition.command**. With the development tools installed, it opens the website in a dedicated Chrome for Testing profile with the public extension loaded. The [browser guide](docs/WEB.md#competition-launcher) covers setup, checking the connection and opening a specific lesson.
+
 ## Judges and invited testers
 
 Open the full invitation link from your host and download **Interastra.zip**. In desktop Chrome, unzip the archive, open `chrome://extensions`, turn on **Developer mode** and choose **Load unpacked**. Select the folder containing `manifest.json`. Disable any older Interastra build in that profile. The welcome page should say **Demo connected**. Reload any YouTube tabs that were open during installation. For an existing invitation install, replace the files in its existing folder with the new ZIP contents and click **Reload** on the extension.

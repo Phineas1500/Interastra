@@ -20,7 +20,7 @@ assert.ok(
 )
 const check = process.argv.includes('--check')
 const size = { width: 1440, height: 880 }
-const { ctx, page: p } = await preview(input, size, hosted)
+const { ctx, page: p } = await preview(input, size, { edition: hosted ? 'oracle' : 'local' })
 const delay = (ms) => p.waitForTimeout(ms)
 const shot = (tag) => p.screenshot({ scale: 'css', path: 'docs/screenshots/' + tag + '.png' })
 const raw = resolve('.interastra/recordings/watch.webm')

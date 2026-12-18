@@ -2,7 +2,13 @@
 
 [30-second conic demo](Interastra-demo.mp4) · [Setup](../README.md) · [Test report](HANDOFF.md)
 
-## Judges’ demo
+## Public release
+
+Open [Interastra](https://interastra.dev/) or use [Start Competition.command](WEB.md#competition-launcher) on the development Mac. On the website, open **Satellite orbit** for an instant, pre-generated example. For a fresh experiment in the public extension, open [NASA’s Kepler lesson](https://www.youtube.com/watch?v=fxgmMg-YnKw) and click **Make interactive** at the beginning. Leave the tab visible.
+
+In one test at 0:02, the public extension used the prepared lesson and selected the equal-area diagram at 3:11. The controls appeared in 14.0 seconds. **Compare** showed the original yellow sectors. **Circular** changed the two distance readings to 3,665 km each. **Undo** restored the ellipse. **Back** returned to 0:02 and the saved scene reopened in under a second. A fresh run can choose a different moment.
+
+## Invited judges’ demo
 
 Use the [tester build](TESTERS.md). In the welcome tab choose **Try a YouTube example** while the saved example is available. Pause the video, click **Make interactive**, then **Reopen** if prompted. The example is a cached, API-generated experiment. Drag the **Compare** divider and try **Circular**. A question or fresh scene uses the host’s demo credits. Click **Back** to return to the video. The example expires after seven days. Other authorized lessons work independently of it.
 

@@ -4,6 +4,31 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
 const dir = resolve('dist/extension')
 const contents = (name: string) => readFileSync(resolve(dir, name), 'utf8')
+const release = resolve('dist/web-extension')
+test(
+  'the public competition extension uses only the public API and contains no companion setup',
+  { skip: !existsSync(resolve(release, 'manifest.json')) },
+  () => {
+    const { key } = JSON.parse(readFileSync('static/web/identity.json', 'utf8'))
+    const manifest = JSON.parse(readFileSync(resolve(release, 'manifest.json'), 'utf8'))
+    assert.equal(manifest.key, key)
+    assert.equal(manifest.name, 'Interastra for YouTube')
+    assert.deepEqual(manifest.permissions, ['storage'])
+    assert.deepEqual(manifest.host_permissions, ['https://interastra.dev/*', 'https://www.youtube.com/*'])
+    assert.deepEqual(manifest.content_scripts[0].matches, ['https://www.youtube.com/*'])
+    assert.equal(manifest.background.service_worker, 'worker.js')
+    const worker = readFileSync(resolve(release, 'worker.js'), 'utf8')
+    assert.ok(worker.includes('https://interastra.dev/api'))
+    assert.ok(worker.includes('X-Interastra-Device'))
+    const privateRoute =
+      /Companion unavailable|npm run dev|127\.0\.0\.1|\.ts\.net|\.workers\.dev|(?:api|auth)\.openai\.com|OPENAI_API_KEY|[a-f0-9]{64}/
+    for (const name of readdirSync(release).filter((n) => /\.(js|html)$/.test(n))) {
+      const text = readFileSync(resolve(release, name), 'utf8')
+      assert.equal(privateRoute.test(text), false, 'Unexpected private or local route in ' + name)
+    }
+  },
+)
+
 const oracle = resolve('dist/oracle')
 test(
   'private build keeps its pairing in the worker and contains no provider credentials',
